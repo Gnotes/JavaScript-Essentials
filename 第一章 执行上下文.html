@@ -1,0 +1,1526 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 章 执行上下文 · JAVASCRIPT 基础原理</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#0a0c10; --panel:#111620; --panel-2:#161c27; --panel-3:#1b2230;
+  --line:rgba(255,255,255,.085); --line-2:rgba(255,255,255,.16);
+  --txt:#dee5ee; --dim:#8892a3; --dim-2:#66707f;
+  --accent:#5ac8fa; --violet:#a78bfa; --green:#5dd39e; --amber:#f2b661; --red:#ff6b6b;
+  --code-bg:#0d1117; --code-fg:#dee5ee;
+  --tk-kw:#c678dd; --tk-str:#98c379; --tk-num:#d19a66; --tk-cm:#5c6675; --tk-fn:#61afef;
+  --term-cn:#96d9f2; --term-en:#8ec9e2;
+  --hit:rgba(90,200,250,.13); --hit-soft:rgba(90,200,250,.055);
+  --hero-a:rgba(90,200,250,.07); --hero-b:rgba(167,139,250,.06);
+  --shadow:0 10px 30px rgba(0,0,0,.45);
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+}
+:root[data-theme="light"]{
+  color-scheme:light;
+  --bg:#f5f7fa; --panel:#ffffff; --panel-2:#f0f3f8; --panel-3:#e8edf5;
+  --line:rgba(16,24,40,.11); --line-2:rgba(16,24,40,.22);
+  --txt:#18202c; --dim:#59657a; --dim-2:#93a0b2;
+  --accent:#0a7ea4; --violet:#6d4ee0; --green:#0f7a55; --amber:#a8650b; --red:#c33a3f;
+  --code-bg:#f7f9fc; --code-fg:#1b2431;
+  --tk-kw:#8959c0; --tk-str:#2c7a3f; --tk-num:#a85b0a; --tk-cm:#8b95a5; --tk-fn:#1d5fd0;
+  --term-cn:#0a6e91; --term-en:#3f7f99;
+  --hit:rgba(10,126,164,.10); --hit-soft:rgba(10,126,164,.06);
+  --hero-a:rgba(10,126,164,.10); --hero-b:rgba(109,78,224,.07);
+  --shadow:0 10px 30px rgba(16,24,40,.14);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0; background:var(--bg); color:var(--txt);
+  font-family:var(--sans); font-size:15.5px; line-height:1.75;
+  -webkit-font-smoothing:antialiased;
+  background-image:radial-gradient(900px 500px at 12% -8%,var(--hero-a),transparent 60%),
+                    radial-gradient(700px 400px at 92% 0%,var(--hero-b),transparent 60%);
+  background-attachment:fixed;
+  transition:background-color .25s, color .25s;
+}
+/* ---------- 顶栏 ---------- */
+.topbar{
+  position:sticky; top:0; z-index:50; display:flex; align-items:center; gap:12px;
+  height:54px; padding:0 16px;
+  background:var(--bg); border-bottom:1px solid var(--line);
+}
+.icon-btn{
+  width:34px; height:34px; flex:none; border-radius:8px; cursor:pointer;
+  border:1px solid var(--line-2); background:var(--panel-2); color:var(--txt);
+  font-size:15px; line-height:1; display:grid; place-items:center; transition:.16s;
+  font-family:var(--sans);
+}
+.icon-btn:hover{border-color:var(--accent); color:var(--accent)}
+#navToggle{display:none}
+.tb-title{
+  font-size:12.5px; color:var(--dim); white-space:nowrap; overflow:hidden;
+  text-overflow:ellipsis; min-width:0;
+}
+.tb-title b{color:var(--txt); font-weight:600}
+.tb-sub{color:var(--dim)}
+.tb-spacer{flex:1}
+.scrim{
+  position:fixed; inset:54px 0 0 0; z-index:40; background:rgba(0,0,0,.5);
+  opacity:0; pointer-events:none; transition:opacity .22s;
+}
+.scrim.on{opacity:1; pointer-events:auto}
+/* ---------- 布局 ---------- */
+.shell{display:grid; grid-template-columns:246px minmax(0,1fr)}
+.side{
+  position:sticky; top:54px; height:calc(100vh - 54px); overflow:auto;
+  border-right:1px solid var(--line); padding:24px 18px 40px;
+  background:var(--bg);
+}
+.brand{font-size:11.5px; letter-spacing:.16em; color:var(--dim-2); margin-bottom:4px}
+.brand-t{font-size:15px; font-weight:600; margin-bottom:22px; color:var(--txt)}
+.brand-t span{color:var(--accent)}
+.toc-label{font-size:11px; letter-spacing:.14em; color:var(--dim-2); margin:20px 0 10px}
+.toc a, .toc div{
+  display:flex; gap:8px; align-items:baseline;
+  padding:6px 8px; border-radius:7px; font-size:12.8px;
+  color:var(--dim); text-decoration:none; transition:.18s; margin-bottom:1px;
+}
+.toc a:hover{background:var(--panel-2); color:var(--txt)}
+.toc .cur{background:var(--hit); color:var(--accent); font-weight:600}
+.toc .pending{color:var(--dim-2); cursor:default}
+.toc .pending em{font-size:10px; font-style:normal; opacity:.6; margin-left:auto}
+.toc-n{font-family:var(--mono); font-size:11px; opacity:.7; min-width:18px}
+.toc .toc-sub{display:block; padding:2px 0 4px; margin:0 0 4px 26px; border-left:1px solid var(--line)}
+.toc .toc-sub a{padding:4px 8px; font-size:12px; margin-bottom:0; border-radius:6px}
+.side-note{margin-top:24px; font-size:11.5px; line-height:1.6; color:var(--dim-2); border-top:1px solid var(--line); padding-top:14px}
+/* ---------- 内容区 ---------- */
+main{width:100%; max-width:min(1180px,94%); margin:0 auto; padding:42px clamp(24px,3.2vw,56px) 90px}
+h1{font-size:30px; line-height:1.35; margin:14px 0 8px; letter-spacing:-.01em; text-wrap:balance}
+h1 b{color:var(--accent); font-weight:700}
+.sub{color:var(--dim); font-size:14px; margin-bottom:34px}
+h2{font-size:19px; margin:38px 0 12px; padding-left:12px; border-left:3px solid var(--accent); line-height:1.4; text-wrap:balance}
+h3{font-size:15.5px; margin:26px 0 8px; color:var(--txt)}
+p{margin:0 0 16px; text-wrap:pretty}
+p .k{color:var(--accent); font-weight:600}
+code.inl{
+  font-family:var(--mono); font-size:.9em; background:var(--panel-3);
+  padding:1px 6px; border-radius:5px; color:var(--accent);
+}
+/* 中英术语对 */
+.term{color:var(--term-cn); font-weight:600}
+.term .en{color:var(--term-en); font-weight:400; font-size:.88em; letter-spacing:.01em; white-space:nowrap}
+/* 代码 */
+.codeblock{border:1px solid var(--line); border-radius:11px; overflow:hidden; background:var(--code-bg); margin:20px 0}
+.codebar{
+  display:flex; align-items:center; gap:8px; padding:8px 14px;
+  background:var(--panel-2); border-bottom:1px solid var(--line);
+  font-family:var(--mono); font-size:11.5px; color:var(--dim);
+}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dim-2)}
+.code{font-family:var(--mono); font-size:13px; line-height:1.85; padding:12px 0; overflow-x:auto; color:var(--code-fg)}
+.objtree{font-family:var(--mono); font-size:12.5px; line-height:1.9; color:var(--code-fg); padding:12px 16px; margin:0; white-space:pre; overflow-x:auto}
+.ln{display:flex; min-height:1.85em; transition:background .22s}
+.ln .num{width:38px; flex:none; text-align:right; padding-right:14px; color:var(--dim-2); font-size:11.5px; user-select:none}
+.ln .txt{white-space:pre; padding-right:18px}
+.ln{position:relative}
+.ln::before{content:""; position:absolute; left:0; top:0; bottom:0; width:2px;
+  background:var(--accent); opacity:0; transition:opacity .24s ease}
+.ln.active{background:var(--hit)}
+.ln.active::before{opacity:1}
+.ln.active .num{color:var(--accent)}
+.tk-kw{color:var(--tk-kw)} .tk-str{color:var(--tk-str)} .tk-num{color:var(--tk-num)}
+.tk-cm{color:var(--tk-cm); font-style:italic} .tk-fn{color:var(--tk-fn)}
+.tid{color:var(--amber); border-bottom:1px dashed currentColor; cursor:default}
+/* 播放器 */
+.player{border:1px solid var(--line); border-radius:13px; background:var(--panel); overflow:hidden; margin:22px 0 26px}
+.pbody{display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+.pbody > div{min-width:0}
+.pcode{border-right:1px solid var(--line); background:var(--code-bg)}
+.ptitle{
+  display:flex; justify-content:space-between; align-items:center; gap:10px;
+  padding:9px 16px; border-bottom:1px solid var(--line);
+  font-size:11.5px; letter-spacing:.08em; color:var(--dim);
+}
+.boardwrap{padding:14px 16px 16px}
+.boardhead{display:flex; justify-content:space-between; align-items:center; font-size:11px; color:var(--dim-2); margin-bottom:10px; letter-spacing:.06em}
+.boardhead b{color:var(--accent); font-family:var(--mono); font-size:12px}
+.board{display:flex; flex-direction:column; gap:8px; min-height:120px; justify-content:flex-start}
+.board.top{flex-direction:column-reverse; justify-content:flex-end}
+.frame{
+  border:1px solid var(--line-2); border-radius:9px; padding:9px 12px;
+  background:var(--panel-3); position:relative;
+}
+.frame.new{animation:frameIn .32s cubic-bezier(.2,.8,.2,1)}
+.frame.top{border-color:var(--accent); background:linear-gradient(160deg,var(--hit),var(--panel-3))}
+@keyframes frameIn{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
+.fname{font-family:var(--mono); font-size:12.5px; color:var(--txt)}
+.fdet{font-family:var(--mono); font-size:11.5px; color:var(--dim); margin-top:2px}
+.fret{font-family:var(--mono); font-size:11.5px; color:var(--green); margin-top:3px}
+.topflag{
+  display:inline-block; font-size:9.5px; letter-spacing:.1em; line-height:1.5;
+  color:var(--accent); border:1px solid var(--line-2); border-radius:4px; padding:0 4px;
+  margin-bottom:5px;
+}
+.empty{color:var(--dim-2); font-size:12.5px; text-align:center; font-family:var(--mono); margin:auto}
+/* 环境链 */
+.clayer{
+  border:1px solid var(--line); border-left:3px solid var(--line-2); border-radius:4px 9px 9px 4px;
+  padding:8px 12px; background:var(--panel-2); transition:.2s;
+}
+.clayer.hit{border-color:var(--accent); border-left-color:var(--accent); background:var(--hit); box-shadow:0 0 0 1px var(--hit) inset}
+.clayer.miss{opacity:.45}
+.clayer .cn{font-family:var(--mono); font-size:12.5px; color:var(--txt)}
+.clayer .cd{font-size:11.5px; color:var(--dim); margin-top:1px}
+.clayer .cd .cv{display:inline-block}
+.clayer .cbind{font-family:var(--mono); font-size:11px; color:var(--green); margin-top:3px}
+/* 绑定状态矩阵 */
+.srow{
+  display:grid; grid-template-columns:74px minmax(0,1fr); gap:10px; align-items:center;
+  border:1px solid var(--line); border-radius:8px; padding:8px 11px; background:var(--panel-2);
+}
+.sname{font-family:var(--mono); font-size:12.5px; color:var(--txt)}
+.sstate{font-family:var(--mono); font-size:11.5px; padding:1px 8px; border-radius:999px; display:inline-block; border:1px solid currentColor; opacity:.95}
+.sstate[data-s="uninit"]{color:var(--red)}
+.sstate[data-s="tdz"]{color:var(--red); background:rgba(255,107,107,.08)}
+.sstate[data-s="undef"]{color:var(--amber)}
+.sstate[data-s="init"]{color:var(--green)}
+.sstate[data-s="fn"]{color:var(--accent)}
+.stip{font-size:11px; color:var(--dim-2); margin-top:4px}
+.narration{
+  border-top:1px solid var(--line); padding:12px 16px; font-size:13.5px;
+  color:var(--txt); min-height:64px; background:var(--hit-soft);
+}
+.narration .idx{font-family:var(--mono); font-size:10.5px; color:var(--accent); margin-right:7px}
+.controls{display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:10px 16px; border-top:1px solid var(--line); background:var(--panel-2)}
+.btn{
+  font-family:var(--sans); font-size:12.5px; padding:5px 13px; border-radius:7px; cursor:pointer;
+  border:1px solid var(--line-2); background:var(--panel-3); color:var(--txt); transition:.16s;
+}
+.btn:hover{border-color:var(--accent); color:var(--accent)}
+.btn.primary{background:var(--hit); border-color:var(--accent); color:var(--accent)}
+.spacer{flex:1}
+.hint{font-size:11px; color:var(--dim-2)}
+/* 字段结构卡 */
+.struct{border:1px solid var(--line); border-radius:11px; background:var(--panel); margin:20px 0; overflow:hidden}
+.struct-h{display:flex; justify-content:space-between; gap:10px; padding:9px 16px; border-bottom:1px solid var(--line); background:var(--panel-2); font-size:11.5px; letter-spacing:.06em; color:var(--dim)}
+.struct-h b{color:var(--accent); font-family:var(--mono); font-size:12px}
+.sfield{display:grid; grid-template-columns:minmax(170px,220px) minmax(0,1fr); gap:14px; padding:13px 16px; border-bottom:1px solid var(--line)}
+.sfield:last-child{border-bottom:0}
+.sfield:hover{background:var(--hit-soft)}
+.sk{font-family:var(--mono); font-size:12.5px; color:var(--accent); word-break:break-all}
+.sv{font-size:13.5px; color:var(--dim)}
+.sv b{color:var(--txt); font-weight:600}
+.sv .arrow{color:var(--dim-2); margin:0 6px}
+/* 表格 */
+.tablewrap{overflow-x:auto; margin:20px 0; border:1px solid var(--line); border-radius:11px}
+table{border-collapse:collapse; width:100%; font-size:13.5px; min-width:560px}
+th,td{padding:10px 14px; text-align:left; border-bottom:1px solid var(--line); vertical-align:top}
+th{background:var(--panel-2); font-size:12px; color:var(--dim); font-weight:600; letter-spacing:.04em}
+td:first-child{color:var(--dim)}
+tbody tr:hover{background:var(--hit-soft)}
+tbody tr:last-child td{border-bottom:0}
+table td b{color:var(--txt); font-weight:600}
+.dimcell{color:var(--dim-2)}
+td.mono{font-family:var(--mono); font-size:12.5px; white-space:nowrap}
+/* 折叠卡 */
+.myth{border:1px solid var(--line); border-radius:11px; margin-bottom:9px; background:var(--panel); overflow:hidden}
+.myth summary{cursor:pointer; padding:12px 16px; font-size:14px; list-style:none; display:flex; gap:10px; align-items:flex-start}
+.myth summary::-webkit-details-marker{display:none}
+.myth summary .x{color:var(--red); font-weight:700; flex:none}
+.myth summary .arrow{margin-left:auto; color:var(--dim-2); transition:.2s; flex:none}
+.myth[open] summary .arrow{transform:rotate(90deg)}
+.myth .body{padding:12px 16px 14px 40px; color:var(--dim); font-size:14px; border-top:1px solid var(--line)}
+.myth .body p{margin:0 0 10px}
+.myth .fix{color:var(--green)}
+/* 悬念卡 */
+.cliff{
+  margin:34px 0 20px; border:1px solid var(--line-2); border-radius:12px;
+  background:linear-gradient(150deg,var(--hero-b),transparent 80%); padding:18px 20px;
+}
+.cliff .lbl{font-size:11px; letter-spacing:.12em; color:var(--violet); margin-bottom:6px}
+.cliff p{margin:0; color:var(--txt); font-size:14.5px}
+.cliff .q{color:var(--txt); font-weight:700}
+/* 三条约束 */
+.rules{display:grid; gap:10px; margin:18px 0 10px}
+.rule{display:grid; grid-template-columns:34px minmax(0,1fr); gap:13px; padding:13px 16px; border:1px solid var(--line); border-radius:10px; background:var(--panel)}
+.rule .rn{font-family:var(--mono); font-size:12px; color:var(--accent); border:1px solid var(--line-2); border-radius:6px; height:24px; display:grid; place-items:center}
+.rule .rt{font-size:14px; font-weight:600; color:var(--txt); margin-bottom:2px}
+.rule .rd{font-size:13px; color:var(--dim); line-height:1.65}
+.foot{
+  margin-top:44px; padding-top:20px; border-top:1px solid var(--line);
+  font-size:12.5px; color:var(--dim-2); display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap;
+}
+.foot a{color:var(--dim); text-decoration:none; border-bottom:1px solid var(--line-2)}
+.foot a:hover{color:var(--accent)}
+
+/* ---------- 书籍式目录 ---------- */
+.booktoc{margin:22px 0 8px; border-top:1px solid var(--line)}
+.booktoc .brow{display:grid; grid-template-columns:58px minmax(0,1fr); gap:16px; padding:15px 2px; border-bottom:1px solid var(--line); text-decoration:none; color:inherit; transition:.18s}
+.booktoc a.brow:hover{background:var(--hit-soft)}
+.booktoc .bno{font-family:var(--mono); font-size:11.5px; color:var(--dim-2); padding-top:3px; letter-spacing:.04em; white-space:nowrap}
+.booktoc .btt{font-size:15.5px; font-weight:600; color:var(--txt); line-height:1.5}
+.booktoc .bdd{font-size:13px; color:var(--dim); margin-top:3px; line-height:1.7}
+.booktoc .brow.cur .btt{color:var(--accent)}
+.booktoc .brow.cur .bno{color:var(--accent)}
+/* 图注 */
+.ptitle b{font-family:var(--mono); font-size:10.5px; letter-spacing:.06em; color:var(--dim-2); margin-right:9px; font-weight:400}
+
+/* ---------- 窄屏：抽屉 ---------- */
+@media (max-width:999px){
+  .shell{grid-template-columns:minmax(0,1fr)}
+  #navToggle{display:grid}
+  .side{
+    position:fixed; top:54px; left:0; bottom:0; width:min(300px,84vw); height:auto;
+    z-index:45; border-right:1px solid var(--line); border-bottom:0;
+    background:var(--panel); box-shadow:var(--shadow);
+    transform:translateX(-102%); transition:transform .26s cubic-bezier(.3,.7,.2,1);
+    padding:20px 16px 40px;
+  }
+  .side.open{transform:none}
+  main{padding:26px 18px 70px; max-width:100%}
+  h1{font-size:23px}
+  .sub{font-size:13.5px; margin-bottom:26px}
+  .pbody{grid-template-columns:minmax(0,1fr)}
+  .pcode{border-right:0; border-bottom:1px solid var(--line)}
+  .code{font-size:12.5px}
+  table{font-size:12.5px; min-width:480px}
+  .myth .body{padding:12px 14px 14px 16px}
+  .toc a, .toc div{padding:10px 8px; font-size:13.5px}
+}
+@media (max-width:560px){
+  .tb-title{font-size:11.5px}
+  .tb-sub{display:none}
+  h1{font-size:21px}
+  .sfield{grid-template-columns:minmax(0,1fr); gap:4px}
+  .srow{grid-template-columns:minmax(0,1fr); gap:5px}
+}
+
+/* 生命周期表：阶段列不折行 */
+table.lifecycle th:first-child,
+table.lifecycle td:first-child{width:96px;white-space:nowrap}
+table.lifecycle td:nth-child(2){width:34%}
+
+/* 三层演示：代码 / 调用栈 / 上下文 */
+.pbody.life{grid-template-columns:minmax(0,1.45fr) minmax(0,.62fr) minmax(0,1fr)}
+.pbody.life:has(.chainwrap){grid-template-columns:minmax(0,1.3fr) minmax(0,.55fr) minmax(0,.95fr) minmax(0,1.05fr)}
+.pbody.life .code{font-size:12px}
+.pbody.life:has(.chainwrap) .code{font-size:11px}
+.pbody.life .pcode{overflow-x:auto}
+.pbody.life > div:nth-child(2){border-right:1px solid var(--line)}
+.pbody.life:has(.chainwrap) > div:nth-child(3){border-right:1px solid var(--line)}
+.ctxwrap{padding:12px 14px 14px}
+.chainwrap{padding:12px 14px 14px}
+.clayer.fnobj{border-left-color:var(--amber)}
+.cfield{display:grid; grid-template-columns:118px minmax(0,1fr); gap:8px; align-items:baseline;
+        padding:5px 0; border-bottom:1px solid var(--line); font-size:12px}
+.cfield.hot{background:var(--hit); border-radius:6px; margin:0 -6px; padding:5px 6px; border-bottom-color:transparent}
+.cfield .k{font-family:var(--mono); font-size:9.5px; word-break:break-word; line-height:1.4; color:var(--dim-2); letter-spacing:.02em}
+.cfield .v{color:var(--txt); line-height:1.55; word-break:break-word}
+.csub{margin:12px 0 6px; font-size:10.5px; color:var(--dim-2); letter-spacing:.08em}
+.brow{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+      grid-template-areas:"rec rec" "name tag"; gap:2px 10px; align-items:baseline;
+      font-family:var(--mono); font-size:11.5px; padding:6px 0; border-bottom:1px solid var(--line)}
+.brow .brec{grid-area:rec; color:var(--dim-2); font-size:10.5px}
+.brow .bn{grid-area:name; color:var(--txt); justify-self:start; text-align:left}
+.brow .bs{grid-area:tag; justify-self:start}
+@media (max-width:1280px){
+  .cfield{grid-template-columns:minmax(0,1fr); gap:2px}
+  .brow{grid-template-columns:minmax(0,1fr) auto; gap:3px 10px}
+  .brow .sstate{font-size:10px; padding:1px 5px}
+}
+.chainboard{gap:6px}
+@media (max-width:1000px){
+  .pbody.life, .pbody.life:has(.chainwrap){grid-template-columns:minmax(0,1fr)}
+  .pbody.life > div:nth-child(2), .pbody.life:has(.chainwrap) > div:nth-child(3){border-right:0; border-bottom:1px solid var(--line)}
+}
+
+.btn[disabled]{opacity:.38; cursor:default}
+
+/* 单步过渡：淡入 + 缓动，配合手动步进 */
+.frame, .clayer, .cfield, .brow{transition:background .24s ease, border-color .24s ease, transform .24s ease}
+.frame.new, .clayer.new, .cfield.chg, .brow.chg, .clayer.chg, .fdet.chg, .fret.chg, .topflag{
+  animation:stepIn .34s cubic-bezier(.2,.8,.2,1) both
+}
+@keyframes stepIn{
+  from{opacity:0; transform:translateY(-6px)}
+  to{opacity:1; transform:none}
+}
+@keyframes narrIn{
+  from{opacity:0; transform:translateY(3px)}
+  to{opacity:1; transform:none}
+}
+.narration.swap{animation:narrIn .26s ease both}
+.btn{transition:opacity .2s ease, background .2s ease, border-color .2s ease, color .2s ease}
+@media (prefers-reduced-motion: reduce){
+  .frame.new, .clayer.new, .cfield.chg, .brow.chg, .clayer.chg, .narration.swap{animation:none}
+  .ln::before, .frame, .clayer, .cfield, .brow{transition:none}
+}
+
+/* 原型链：正在检查的那一层 */
+.clayer.cur{border-color:var(--amber); background:var(--hit-soft)}
+.cnote{margin-top:10px; font-size:12px; color:var(--dim); line-height:1.6}
+
+/* 播放器工具条：步进按钮固定在标题行最右 */
+.ptools{display:flex; align-items:center; gap:6px; flex:none}
+.ptools .js-label{font-family:var(--mono); font-size:10.5px; color:var(--accent); margin-right:4px; letter-spacing:0}
+.btn.sm{font-size:11.5px; padding:3px 9px; border-radius:6px; letter-spacing:0}
+.ptitle > span:first-child{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+@media (max-width:640px){
+  .ptools .js-label{display:none}
+  .btn.sm{padding:3px 7px; font-size:11px}
+}
+
+/* ---------- 对象图（节点 + 引用边） ---------- */
+.pbody.two{grid-template-columns:minmax(0,1fr)}
+.pbody.two .pcode{border-right:0; border-bottom:1px solid var(--line)}
+.frames{margin:14px 0; padding:0; list-style:none; display:flex; flex-direction:column; gap:10px}
+.rules{margin:14px 0; padding-left:22px; font-size:14px; line-height:1.75}
+.rules li{padding-left:4px; margin-bottom:8px}
+.rules li::marker{color:var(--accent); font-family:var(--mono)}
+.frames li{position:relative; padding-left:18px; font-size:14px; line-height:1.75}
+.frames li::before{content:""; position:absolute; left:2px; top:.6em; width:6px; height:6px; border-radius:2px; background:var(--accent)}
+.graphwrap{padding:14px 12px 16px; border:1px solid var(--line); border-radius:10px;
+  background:var(--panel)}
+.board.graph{border:1px solid var(--line); border-radius:10px; background:var(--panel); padding:10px}
+.gsvg{width:100%; height:auto; display:block}
+.gnode rect{fill:var(--panel-2); stroke:var(--line-2); stroke-width:1; transition:stroke .3s, fill .3s}
+.gnode.k-ctx rect{stroke:var(--accent)}
+.gnode.k-rec rect{stroke:var(--violet)}
+.gnode.k-obj rect{stroke:var(--green)}
+.gnode.k-fn rect{stroke:var(--amber)}
+.gnode .gtitle{font-size:12.5px; font-weight:600; fill:var(--txt); font-family:var(--sans)}
+.gnode .gline{font-size:11px; fill:var(--dim); font-family:var(--mono)}
+.gnode .gkind{font-size:9px; fill:var(--dim-2); font-family:var(--sans); letter-spacing:.08em}
+.gnode.k-ctx .gkind{fill:var(--accent)}
+.gnode.k-rec .gkind{fill:var(--violet)}
+.gnode.k-obj .gkind{fill:var(--green)}
+.gnode.k-fn  .gkind{fill:var(--amber)}
+.gnode .gline.hot{fill:var(--accent)}
+.gnode.hot rect{stroke-width:2; fill:var(--panel-3)}
+.gnode.dim{opacity:.3}
+.gnode.new{animation:nodeIn .34s ease}
+.gedge path{fill:none; stroke:var(--line-2); stroke-width:1.6}
+.gedge .ah{fill:var(--line-2)}
+.gedge .gelabel{font-size:9.5px; fill:var(--dim); font-family:var(--mono);
+  paint-order:stroke; stroke:var(--panel); stroke-width:3.5px; stroke-linejoin:round; letter-spacing:.02em}
+.gedge.hot path{stroke:var(--accent); stroke-width:2.2}
+.gedge.hot .ah{fill:var(--accent)}
+.gedge.hot .gelabel{fill:var(--accent)}
+.gedge.dim{opacity:.26}
+.gedge.new{animation:nodeIn .4s ease}
+@keyframes nodeIn{from{opacity:0}to{opacity:1}}
+@media (max-width:1000px){
+  .pbody.two{grid-template-columns:minmax(0,1fr)}
+  }
+</style>
+</head>
+<body id="top">
+<header class="topbar">
+  <button class="icon-btn" id="navToggle" aria-label="展开目录" aria-expanded="false">☰</button>
+  <div class="tb-title"><b>JAVASCRIPT 基础原理</b><span class="tb-sub"> · 第 1 章 执行上下文</span></div>
+  <div class="tb-spacer"></div>
+  <button class="icon-btn" id="themeToggle" aria-label="切换主题" title="切换主题">☀</button>
+</header>
+<div class="scrim" id="scrim"></div>
+<div class="shell">
+  <aside class="side" id="side">
+    <div class="brand">JAVASCRIPT 基础原理</div>
+    <div class="brand-t">第 1 章 · <span>执行上下文</span></div>
+    <div class="toc-label">目录</div>
+    <nav class="toc">
+      <a href="index.html"><span class="toc-n">序</span>前言</a>
+      <a class="cur" href="#top"><span class="toc-n">1</span>执行上下文</a>
+    <div class="toc-sub">
+      <a href="#s11">1.1 一次调用里，值存在哪</a>
+      <a href="#s12">1.2 上下文、环境记录与环境链</a>
+      <a href="#s13">1.3 链怎么建、怎么查、怎么退</a>
+      <a href="#s14">1.4 谁管什么、谁不管什么</a>
+      <a href="#s15">1.5 完整回放</a>
+      <a href="#s16">1.6 术语表</a>
+    </div>
+      <a href="%E7%AC%AC%E4%BA%8C%E7%AB%A0%20%E7%8E%AF%E5%A2%83%E4%B8%BA%E4%BD%95%E6%90%AC%E5%8E%BB%E5%A0%86.html"><span class="toc-n">2</span>环境为何搬去堆</a>
+      <a href="%E7%AC%AC%E4%B8%89%E7%AB%A0%20%E9%97%AD%E5%8C%85.html"><span class="toc-n">3</span>闭包</a>
+      <a href="%E7%AC%AC%E5%9B%9B%E7%AB%A0%20%E5%9E%83%E5%9C%BE%E5%9B%9E%E6%94%B6.html"><span class="toc-n">4</span>垃圾回收</a>
+      <a href="%E7%AC%AC%E4%BA%94%E7%AB%A0%20%E4%BA%8B%E4%BB%B6%E5%BE%AA%E7%8E%AF.html"><span class="toc-n">5</span>事件循环</a>
+      <a href="%E7%AC%AC%E5%85%AD%E7%AB%A0%20%E5%8E%9F%E5%9E%8B%E9%93%BE.html"><span class="toc-n">6</span>原型链</a>
+      <a href="%E7%AC%AC%E4%B8%83%E7%AB%A0%20%E9%97%AD%E7%8E%AF%EF%BC%9A%E7%BB%8F%E5%85%B8%E9%A2%98%E5%AE%9A%E4%BD%8D.html"><span class="toc-n">7</span>闭环：经典题定位</a>
+    </nav>
+
+  </aside>
+  <main>
+<h1>第 1 章 执行上下文</h1>
+<p class="sub">执行上下文记录执行状态与查找起点，值保存在环境记录里。读完应能说出 <code class="inl">checkout(2)</code> 从建链到出栈的全过程，并解释 <code class="inl">var</code> 与 <code class="inl">let</code> 的绑定为何落在不同记录上。</p>
+<p class="sub">分层：1.1 的栈与堆属实现层（引擎做法），其余属规范层（ECMA-262 定义的行为），两层术语不混用。</p>
+
+<h2 id="s11">1.1 一次调用里，值存在哪</h2>
+
+<div class="codeblock">
+  <div class="codebar"><span class="dot"></span><span>chapter-1.js</span></div>
+  <div class="code js-static" data-src="var total = 0;
+let rate = 2;
+function sum(items) {
+  let acc = 0;
+  for (const n of items) acc += n;
+  return acc;
+}
+const cart = {
+  items: [10, 20],
+  total() { return sum(this.items) * rate; }
+};
+function checkout(p) {
+  return cart.total() + p;
+}
+checkout(rate);"></div>
+</div>
+
+<p>
+  结果是 62，调用顺序 <code class="inl">checkout</code> → <code class="inl">cart.total</code> → <code class="inl">sum</code>。问题是：<code class="inl">checkout</code> 里的 <code class="inl">p = 2</code> 和全局的 <code class="inl">rate = 2</code> 存在哪？<code class="inl">sum</code> 又是怎么读到 <code class="inl">rate</code> 的？
+</p>
+
+<p>
+  <span class="term">执行上下文<span class="en">（execution context）</span></span>是一次求值的状态记录：执行到哪一行、属于哪个函数、从哪条记录开始找名字——它只持有引用，<b>不存值</b>。<span class="term">环境记录<span class="en">（Environment Record）</span></span>是名字到绑定的表，<code class="inl">p</code>、<code class="inl">rate</code> 的值都在这里。
+</p>
+
+<h3>栈与堆：只有一条分界</h3>
+
+<p>
+  记录放栈还是放堆，由<b>生命周期</b>决定：栈帧随调用压入、返回即整体释放，分配与释放近乎免费；堆上的记录由垃圾回收按可达性判定回收，因而能活过调用。分界只有一条：<b>是否可跨上下文访问</b>。
+</p>
+
+<details class="myth">
+  <summary><span class="x">✕</span><span>「基本类型放栈上，引用类型放堆上」</span><span class="arrow">›</span></summary>
+  <div class="body">
+    <p>
+      被带出作用域、函数返回后仍要访问的绑定，由堆上的环境记录承载；值的类型不决定位置。反方向也不成立：不跨上下文的局部变量经优化后也可能进寄存器或被内联消除，不落在栈上。
+    </p>
+    <p class="fix">位置由<b>生命周期</b>决定，不由类型决定。</p>
+  </div>
+</details>
+
+<details class="myth">
+  <summary><span class="x">✕</span><span>「堆栈溢出」——这个词把两块区域并成了一个</span><span class="arrow">›</span></summary>
+  <div class="body">
+    <p>
+      “堆栈”在中文里常被当成 stack 的译名，但 heap 和 stack 是两块不同的区域，管理方式、失效表现都不同。大家口中的“堆栈溢出”几乎都是 <b>stack overflow</b>，和堆没有关系。
+    </p>
+  </div>
+</details>
+
+<h2 id="s12">1.2 上下文、环境记录与环境链</h2>
+
+<p>
+  值在记录里；上下文、记录、函数对象、全局对象之间靠字段相连。上下文共七个字段：代码求值状态、<code class="inl">Function</code>、<code class="inl">Realm</code>、<code class="inl">ScriptOrModule</code>、<code class="inl">LexicalEnvironment</code>、<code class="inl">VariableEnvironment</code>、<code class="inl">PrivateEnvironment</code>。图 1-1 与全程回放共用同一套三栏面板：左代码、中调用栈、右当前上下文字段与环境记录链；引用关系写在每层的 outer 与绑定对象行内。
+</p>
+
+<div class="player" data-player="arch">
+  <div class="ptitle"><span><b>图 1-1</b>上下文、记录、函数对象与全局对象的引用</span></div>
+  <div class="pbody life">
+    <div class="pcode"><div class="code js-code"></div></div>
+    <div class="boardwrap">
+      <div class="boardhead"><span>调用栈</span><span>层数 <b class="js-depth">0</b></span></div>
+      <div class="board top js-board"></div>
+    </div>
+    <div class="ctxwrap">
+      <div class="boardhead"><span>运行中的上下文</span><span>阶段 <b class="js-stage">—</b></span></div>
+      <div class="js-ctx"></div>
+    </div>
+    <div class="chainwrap">
+      <div class="boardhead"><span>环境记录链</span><span>自内向外</span></div>
+      <div class="js-chain"></div>
+    </div>
+  </div>
+  <div class="narration js-narr"><span class="idx">·</span></div>
+</div>
+
+<div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>从</th><th>字段</th><th>指向</th><th>回答的问题</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>上下文</td><td><code class="inl">LexicalEnvironment</code> / <code class="inl">VariableEnvironment</code></td><td>一条环境记录</td><td>从哪条记录开始找名字</td></tr>
+      <tr><td>上下文</td><td><code class="inl">PrivateEnvironment</code></td><td>一条私有环境记录，或 null</td><td>类体内的 <code class="inl">#name</code> 在哪</td></tr>
+      <tr><td>环境记录</td><td><code class="inl">[[OuterEnv]]</code></td><td>外层记录，或 null</td><td>这层找不到时往哪走</td></tr>
+      <tr><td>函数对象</td><td><code class="inl">[[Environment]]</code></td><td>创建处那条记录</td><td>被调用时从哪条记录进入</td></tr>
+      <tr><td>对象记录</td><td><code class="inl">[[BindingObject]]</code></td><td>一个对象</td><td>绑定即该对象的属性</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>
+  环境记录有三种规范类型：声明式（Declarative）、对象（Object）、全局（Global）。函数记录与块记录都是声明式的子类；对象记录把绑定挂在一个对象上；全局记录由前两者拼合。
+</p>
+
+<h3>全局记录是两条记录的拼合</h3>
+
+<p>
+  全局记录 = 一条对象记录（绑定对象是 <code class="inl">globalThis</code>）+ 一条声明记录。<code class="inl">var</code> 与函数声明进对象记录，成为全局对象的属性；<code class="inl">let</code>、<code class="inl">const</code>、<code class="inl">class</code> 进声明记录，不成为属性。章首代码第 1–2 行即对照：<code class="inl">var total = 0</code> 后 <code class="inl">globalThis.total</code> 为 0；<code class="inl">let rate = 2</code> 后 <code class="inl">globalThis.rate</code> 仍为 <code class="inl">undefined</code>。
+</p>
+
+<p>
+  两个字段易混淆：记录上的 <code class="inl">[[OuterEnv]]</code> 指向外层记录，是链的内连接；函数对象上的 <code class="inl">[[Environment]]</code> 记住创建处记录，调用时作为新记录的外层。规范在 <code class="inl">NewFunctionEnvironment</code> 中只做一次赋值：<code class="inl">Set envRecord.[[OuterEnv]] to func.[[Environment]]</code>。
+</p>
+
+<h2 id="s13">1.3 链怎么建、怎么查、怎么退</h2>
+
+<p>
+  连接是静态的；跑起来这些框按顺序出现、被读、再消失。帧号以图 1-5 全程为准。
+</p>
+
+<h3>建链：图 1-2</h3>
+
+<div class="player" data-player="grow">
+  <div class="ptitle">
+    <span><b>图 1-2</b>从空栈到四个上下文，再逐层退回</span>
+    <span class="ptools"><span class="js-label">未开始</span><button class="btn sm js-prv">← 上一步</button><button class="btn sm js-step">下一步 →</button></span>
+  </div>
+  <div class="pbody life">
+    <div class="pcode"><div class="code js-code"></div></div>
+    <div class="boardwrap">
+      <div class="boardhead"><span>调用栈</span><span>层数 <b class="js-depth">0</b></span></div>
+      <div class="board top js-board"></div>
+    </div>
+    <div class="ctxwrap">
+      <div class="boardhead"><span>运行中的上下文</span><span>阶段 <b class="js-stage">—</b></span></div>
+      <div class="js-ctx"></div>
+    </div>
+    <div class="chainwrap">
+      <div class="boardhead"><span>环境记录链</span><span>自内向外</span></div>
+      <div class="js-chain"></div>
+    </div>
+  </div>
+  <div class="narration js-narr"><span class="idx">·</span></div>
+</div>
+
+<ul class="frames">
+  <li><b>第 1 帧 声明实例化（俗称扫声明）。</b>脚本一句没跑，绑定已建好：<code class="inl">var total</code> 是 <code class="inl">undefined</code>，<code class="inl">let rate</code>、<code class="inl">const cart</code> 只占名字，函数声明已是完整对象。绑定先建、值后填，社区称提升。</li>
+  <li><b>第 6–7、9、11 帧 逐层压栈。</b>每层新建一条函数记录，外层都抄自该函数的 <code class="inl">[[Environment]]</code>；三个函数都定义在全局，所以三条线指向同一处。</li>
+  <li><b>第 14 帧 块记录。</b><code class="inl">for</code> 每轮新建一条块记录装 <code class="inl">n</code>。</li>
+  <li><b>第 15–17 帧 退栈。</b>上下文出栈，函数记录不再被引用；块记录在每轮迭代结束时已退出链。</li>
+</ul>
+
+<h3>例外一：两个环境字段分开</h3>
+
+<p>
+  本例中除 <code class="inl">for</code> 循环体外，<code class="inl">LexicalEnvironment</code> 与 <code class="inl">VariableEnvironment</code> 指向同一条记录。进入块级作用域时词法环境换到块记录、变量环境留在函数记录（第 14 帧）；规范上进入块、<code class="inl">with</code>、<code class="inl">catch</code>、类静态块都会更新词法环境。
+</p>
+
+<div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>帧</th><th>LexicalEnvironment</th><th>VariableEnvironment</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>脚本</td><td>全局记录</td><td>同一条</td></tr>
+      <tr><td><code class="inl">checkout</code> / <code class="inl">cart.total</code> / <code class="inl">sum</code> 的函数体</td><td>各自的函数记录</td><td>同一条</td></tr>
+      <tr><td><code class="inl">sum</code> 的 <code class="inl">for</code> 循环体</td><td>块记录（<code class="inl">n</code>）</td><td>函数记录（<code class="inl">items</code>、<code class="inl">acc</code>）</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>
+  查找统一从 <code class="inl">LexicalEnvironment</code> 出发，创建 <code class="inl">var</code> 绑定写进 <code class="inl">VariableEnvironment</code>。两字段分开只影响绑定建在哪层，不改变查找起点。
+</p>
+
+<h3>查名：图 1-3</h3>
+
+<ol class="rules">
+  <li>从当前上下文的 <code class="inl">LexicalEnvironment</code> 出发。</li>
+  <li>本层用 <code class="inl">HasBinding</code> 查询：命中即取该绑定；命中但未初始化抛 <code class="inl">ReferenceError</code>（暂时性死区）。</li>
+  <li>未命中沿 <code class="inl">[[OuterEnv]]</code> 上溯；到 <code class="inl">null</code> 仍无抛 <code class="inl">ReferenceError</code>。</li>
+</ol>
+
+<p>
+  图 1-3 把五种读取放在同一条链上：<code class="inl">acc</code> 与 <code class="inl">rate</code> 上溯命中，<code class="inl">let x</code> 与 <code class="inl">var y</code> 写在同一个块里而落点不同，未声明的名字走到链终点。代码栏高亮行即当前求值行。
+</p>
+
+<div class="player" data-player="find">
+  <div class="ptitle">
+    <span><b>图 1-3</b>查找路径与绑定落点</span>
+    <span class="ptools"><span class="js-label">未开始</span><button class="btn sm js-prv">← 上一步</button><button class="btn sm js-step">下一步 →</button></span>
+  </div>
+  <div class="pbody life">
+    <div class="pcode"><div class="code js-code"></div></div>
+    <div class="boardwrap">
+      <div class="boardhead"><span>调用栈</span><span>层数 <b class="js-depth">0</b></span></div>
+      <div class="board top js-board"></div>
+    </div>
+    <div class="ctxwrap">
+      <div class="boardhead"><span>运行中的上下文</span><span>阶段 <b class="js-stage">—</b></span></div>
+      <div class="js-ctx"></div>
+    </div>
+    <div class="chainwrap">
+      <div class="boardhead"><span>环境记录链</span><span>自内向外</span></div>
+      <div class="js-chain"></div>
+    </div>
+  </div>
+  <div class="narration js-narr"><span class="idx">·</span></div>
+</div>
+
+<p>
+  取到的不只是值：标识符求值的结果是一条<span class="term">引用记录<span class="en">（Reference Record）</span></span>，名字在 <code class="inl">[[ReferencedName]]</code>，<code class="inl">Base</code> 为环境记录或作为基值的对象，未解析时为 unresolvable。赋值是否报错、<code class="inl">this</code> 取谁，都依赖它。
+</p>
+
+<h3>例外二：同名绑定落不同层</h3>
+
+<div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>声明方式</th><th>绑定建在哪</th><th>查找时</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code class="inl">var x</code>（写在块里）</td><td>函数记录（<code class="inl">VariableEnvironment</code>）</td><td>从块记录出发，块里没有它，落到函数记录</td></tr>
+      <tr><td><code class="inl">let x</code> / <code class="inl">const x</code></td><td>块记录</td><td>从块记录出发，本层命中</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h3>this：图 1-4</h3>
+
+<p>
+  <code class="inl">this</code> 不占上下文的任何一格，它是函数记录上的一对字段 <code class="inl">[[ThisValue]]</code> / <code class="inl">[[ThisBindingStatus]]</code>。第 9 帧调用点的 Base 是 <code class="inl">cart</code>，新记录的 <code class="inl">this</code> 就是 <code class="inl">cart</code>。
+</p>
+
+<div class="player" data-player="life" data-range="9-10">
+  <div class="ptitle">
+    <span><b>图 1-4</b>Base 是 cart，this 就是 cart</span>
+    <span class="ptools"><span class="js-label">未开始</span><button class="btn sm js-prv">← 上一步</button><button class="btn sm js-step">下一步 →</button></span>
+  </div>
+  <div class="pbody life">
+    <div class="pcode"><div class="code js-code"></div></div>
+    <div class="boardwrap">
+      <div class="boardhead"><span>调用栈</span><span>层数 <b class="js-depth">0</b></span></div>
+      <div class="board top js-board"></div>
+    </div>
+    <div class="ctxwrap">
+      <div class="boardhead"><span>运行中的上下文</span><span>阶段 <b class="js-stage">—</b></span></div>
+      <div class="js-ctx"></div>
+    </div>
+    <div class="chainwrap">
+      <div class="boardhead"><span>环境记录链</span><span>自内向外</span></div>
+      <div class="js-chain"></div>
+    </div>
+  </div>
+  <div class="narration js-narr"><span class="idx">·</span></div>
+</div>
+
+<p>
+  箭头函数没有自己的 <code class="inl">this</code>：<code class="inl">[[ThisMode]]</code> 为 <code class="inl">lexical</code>，不建立绑定，取值沿 <code class="inl">[[OuterEnv]]</code> 去外层找——与变量查找同构。
+</p>
+
+<h2 id="s14">1.4 谁管什么、谁不管什么</h2>
+
+<p>
+  执行上下文记录执行状态与查找起点；环境记录保存绑定；函数对象保存创建处记录。
+</p>
+
+<div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>角色</th><th>负责</th><th>不负责</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>执行上下文</td><td>执行到哪一步（可挂起、可恢复）、属于哪个函数与 Realm、从哪条记录开始查找</td><td>不存变量值；不判断谁该被回收</td></tr>
+      <tr><td>环境记录</td><td>名字到绑定的映射、链的连接、每个绑定是否已初始化</td><td>不决定谁能访问——那由链的形状决定</td></tr>
+      <tr><td>函数对象</td><td>记住创建处那条记录；作为这次调用的 Function</td><td>不存变量；不记录执行到哪一步；不决定 <code class="inl">this</code>——那由调用点引用记录的 Base 决定</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h3>两个与主线无关的字段</h3>
+
+<p>
+  <code class="inl">PrivateEnvironment</code> 只在类体内非 <code class="inl">null</code>：<code class="inl">#name</code> 记在私有环境记录上，其外层字段是 <code class="inl">[[OuterPrivateEnvironment]]</code>，与普通环境记录是两套结构。<code class="inl">Realm</code> 是一整套运行环境（一批内置对象、一个全局对象、一条全局环境记录），全局对象先于任何上下文存在；跨 Realm 时 <code class="inl">instanceof Array</code> 返回 <code class="inl">false</code>，因为两边的 <code class="inl">Array.prototype</code> 不是同一个对象。
+</p>
+
+<h3>阶段与状态变化</h3>
+
+<div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>阶段</th><th>状态变化</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>声明实例化</td><td>绑定建立；<code class="inl">var</code> 与函数声明初始化，<code class="inl">let</code>/<code class="inl">const</code> 未初始化</td></tr>
+      <tr><td>求值</td><td>读写绑定、新建块记录、发起调用；读未初始化绑定抛 <code class="inl">ReferenceError</code></td></tr>
+      <tr><td>退出</td><td>返回值交回调用点、栈帧弹出；函数记录失去引用</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="s15">1.5 完整回放</h2>
+
+<div class="player" data-player="life">
+  <div class="ptitle">
+    <span><b>图 1-5</b>从脚本开始到 62 交回</span>
+    <span class="ptools"><span class="js-label">未开始</span><button class="btn sm js-prv">← 上一步</button><button class="btn sm js-step">下一步 →</button></span>
+  </div>
+  <div class="pbody life">
+    <div class="pcode"><div class="code js-code"></div></div>
+    <div class="boardwrap">
+      <div class="boardhead"><span>调用栈</span><span>层数 <b class="js-depth">0</b></span></div>
+      <div class="board top js-board"></div>
+    </div>
+    <div class="ctxwrap">
+      <div class="boardhead"><span>运行中的上下文</span><span>阶段 <b class="js-stage">—</b></span></div>
+      <div class="js-ctx"></div>
+    </div>
+    <div class="chainwrap">
+      <div class="boardhead"><span>环境记录链</span><span>自内向外</span></div>
+      <div class="js-chain"></div>
+    </div>
+  </div>
+  <div class="narration js-narr"><span class="idx">·</span></div>
+</div>
+
+<h2 id="s16">1.6 术语表</h2>
+
+<div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>术语</th><th>英文</th><th>层</th><th>一句话定义</th><th>节</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>调用栈</td><td class="dimcell">call stack</td><td class="dimcell">实现层</td><td>存放调用记录的整块区域，只从顶部进出</td><td class="dimcell">1.1</td></tr>
+      <tr><td>栈帧</td><td class="dimcell">stack frame / activation record</td><td class="dimcell">实现层</td><td>一次调用的记录：返回地址、参数、局部变量、结果去向</td><td class="dimcell">1.1</td></tr>
+      <tr><td>执行上下文</td><td class="dimcell">execution context</td><td class="dimcell">规范层</td><td>跟踪一次求值过程的状态记录，只持有引用，不存值</td><td class="dimcell">1.1</td></tr>
+      <tr><td>环境记录</td><td class="dimcell">Environment Record</td><td class="dimcell">规范层</td><td>名字到绑定的映射表，用 <code class="inl">[[OuterEnv]]</code> 指向外层</td><td class="dimcell">1.1</td></tr>
+      <tr><td>声明式环境记录</td><td class="dimcell">declarative environment record</td><td class="dimcell">规范层</td><td>自己存绑定的一型记录，函数记录与块记录都属于它</td><td class="dimcell">1.2</td></tr>
+      <tr><td>对象环境记录</td><td class="dimcell">object environment record</td><td class="dimcell">规范层</td><td>绑定即某个对象的属性的那一型记录</td><td class="dimcell">1.2</td></tr>
+      <tr><td>全局环境记录</td><td class="dimcell">global environment record</td><td class="dimcell">规范层</td><td>由对象记录与声明记录拼合而成，<code class="inl">[[OuterEnv]]</code> 为 null</td><td class="dimcell">1.2</td></tr>
+      <tr><td><code class="inl">[[OuterEnv]]</code></td><td class="dimcell">[[OuterEnv]]</td><td class="dimcell">规范层</td><td>记录指向外层记录的字段，链的内连接</td><td class="dimcell">1.2</td></tr>
+      <tr><td><code class="inl">[[Environment]]</code></td><td class="dimcell">[[Environment]]</td><td class="dimcell">规范层</td><td>函数对象记住创建处记录的槽，调用时作为新记录的外层</td><td class="dimcell">1.2</td></tr>
+      <tr><td>词法环境</td><td class="dimcell">LexicalEnvironment</td><td class="dimcell">规范层</td><td>解析标识符引用时使用的那条环境记录</td><td class="dimcell">1.3</td></tr>
+      <tr><td>变量环境</td><td class="dimcell">VariableEnvironment</td><td class="dimcell">规范层</td><td>存放 <code class="inl">var</code> 声明建立的绑定的环境记录</td><td class="dimcell">1.3</td></tr>
+      <tr><td>声明实例化</td><td class="dimcell">declaration instantiation</td><td class="dimcell">规范层</td><td>进入作用域时先把声明登记成绑定的那一步</td><td class="dimcell">1.3</td></tr>
+      <tr><td>提升</td><td class="dimcell">hoisting</td><td class="dimcell">约定名</td><td>声明的绑定在进入作用域时即被创建，早于语句执行</td><td class="dimcell">1.3</td></tr>
+      <tr><td>暂时性死区</td><td class="dimcell">temporal dead zone，TDZ</td><td class="dimcell">约定名</td><td>绑定已创建、尚未初始化的那段区间</td><td class="dimcell">1.3</td></tr>
+      <tr><td>引用记录</td><td class="dimcell">Reference Record</td><td class="dimcell">规范层</td><td>标识符求值的结果：名、Base、是否严格</td><td class="dimcell">1.3</td></tr>
+      <tr><td>this 绑定</td><td class="dimcell">[[ThisValue]] / [[ThisBindingStatus]]</td><td class="dimcell">规范层</td><td>函数环境记录上提供 <code class="inl">this</code> 的那对字段</td><td class="dimcell">1.3</td></tr>
+      <tr><td>私有环境记录</td><td class="dimcell">PrivateEnvironment Record</td><td class="dimcell">规范层</td><td>存放类体内 <code class="inl">#name</code> 私有名的记录，不在类里时为 null</td><td class="dimcell">1.4</td></tr>
+      <tr><td>Realm 记录</td><td class="dimcell">Realm Record</td><td class="dimcell">规范层</td><td>一套内置对象、一个全局对象、一条全局环境记录</td><td class="dimcell">1.4</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="cliff">
+  <div class="lbl">下一章</div>
+  <p>
+    <code class="inl">sum</code> 返回后，那条函数记录本该无人引用。若有一个内层函数被带了出去、仍指向它，记录就不能随上下文一起消失。<br><br>
+    <span class="q">它为什么必须搬到堆上？</span>
+  </p>
+</div>
+
+<script>
+window.PLAYER_CFG = window.PLAYER_CFG || {};
+(function(){
+  function F(n, d){ return { name: n, detail: d }; }
+  var G  = F("script", "全局上下文");
+  var C1 = F("checkout #1", "记录刚建好，还没有绑定");
+  var C1b = F("checkout #1", "p = 2");
+  var C2 = F("total() #2", "this = cart");
+  var C3 = F("sum #3", "items = [10, 20]");
+  var C3a = F("sum #3", "记录刚建好，还没有绑定");
+  var CHG  = [{ name:"全局记录", lines:["对象记录：total、sum、checkout","声明记录：rate、cart"] }];
+  var CH1  = [{ name:"函数记录 #1", detail:"p = 2", bind:"[[OuterEnv]] → 全局记录" }, { name:"全局记录", lines:["对象记录：total、sum、checkout","声明记录：rate、cart"] }];
+  var CH1a = [{ name:"函数记录 #1", detail:"尚未建立绑定", bind:"[[OuterEnv]] → 全局记录" }, { name:"全局记录", lines:["对象记录：total、sum、checkout","声明记录：rate、cart"] }];
+  var CH2  = [{ name:"函数记录 #2", detail:"this = cart", bind:"[[OuterEnv]] → 全局记录" }, { name:"全局记录", lines:["对象记录：total、sum、checkout","声明记录：rate、cart"] }];
+  var CH3  = [{ name:"函数记录 #3", detail:"items = [10, 20]", bind:"[[OuterEnv]] → 全局记录" }, { name:"全局记录", lines:["对象记录：total、sum、checkout","声明记录：rate、cart"] }];
+  var CH3a = [{ name:"函数记录 #3", detail:"items = [10, 20]、acc 未初始化", bind:"[[OuterEnv]] → 全局记录" }, { name:"全局记录", lines:["对象记录：total、sum、checkout","声明记录：rate、cart"] }];
+  var CH3b = [{ name:"函数记录 #3", detail:"尚未建立绑定", bind:"[[OuterEnv]] → 全局记录" }, { name:"全局记录", lines:["对象记录：total、sum、checkout","声明记录：rate、cart"] }];
+  var CH4  = [{ name:"块记录", detail:"n = 20", bind:"[[OuterEnv]] → 函数记录 #3" }, { name:"函数记录 #3", detail:"items、acc", bind:"[[OuterEnv]] → 全局记录" }, { name:"全局记录", lines:["对象记录：total、sum、checkout","声明记录：rate、cart"] }];
+
+  /* ---- 共享的记录 / 对象层 ---- */
+  var OBJ  = { name:"全局对象 globalThis", lines:["total、sum、checkout 是属性；rate 不在上面","对象记录的绑定即它的属性"] };
+  var GREC = { name:"全局记录", lines:["对象记录：total、sum、checkout","声明记录：rate、cart"], bind:"[[OuterEnv]]：null" };
+  function FR(n, det, state){ return { name:"函数记录 #"+n, detail:det, bind:"[[OuterEnv]] → 全局记录", state:state||"" }; }
+  function BLK(det, state){ return { name:"块记录（for 体）", lines:[det,"只在循环体内进入链"], bind:"[[OuterEnv]] → 函数记录 #3", state:state||"" }; }
+  var GBINDS = [
+    { rec:"对象记录", n:"total",    s:"undef",  v:"undefined" },
+    { rec:"声明记录", n:"rate",     s:"uninit", v:"未初始化" },
+    { rec:"对象记录", n:"sum",      s:"fn",     v:"函数对象" },
+    { rec:"声明记录", n:"cart",     s:"uninit", v:"未初始化" },
+    { rec:"对象记录", n:"checkout", s:"fn",     v:"函数对象" }
+  ];
+  var GBINDS_FINAL = [
+    { rec:"对象记录", n:"total",    s:"init", v:"0" },
+    { rec:"声明记录", n:"rate",     s:"init", v:"2" },
+    { rec:"对象记录", n:"sum",      s:"fn",   v:"函数对象" },
+    { rec:"声明记录", n:"cart",     s:"init", v:"对象（items、total()）" },
+    { rec:"对象记录", n:"checkout", s:"fn",   v:"函数对象" }
+  ];
+  var SRC = [
+    "var total = 0;",
+    "let rate = 2;",
+    "function sum(items) {",
+    "  let acc = 0;",
+    "  for (const n of items) acc += n;",
+    "  return acc;",
+    "}",
+    "const cart = {",
+    "  items: [10, 20],",
+    "  total() { return sum(this.items) * rate; }",
+    "};",
+    "function checkout(p) {",
+    "  return cart.total() + p;",
+    "}",
+    "checkout(rate);"
+  ];
+
+  /* ---- 图 1-1：静态模型（单帧，无步进） ---- */
+  PLAYER_CFG["arch"] = { board:"stack", source: SRC, steps: [
+    { line: 5, stage: "模型", items: [G, C1b, C2, C3],
+      f: { ces:"第 5 行（循环体）", fn:"sum", env:"块记录（n）外层 → 函数记录 #3", venv:"函数记录 #3" },
+      hot: ["LexicalEnvironment","VariableEnvironment"],
+      binds: [
+        { rec:"块记录", n:"n", s:"init", v:"20（本轮新建）" },
+        { rec:"#3", n:"items", s:"init", v:"[10, 20]" },
+        { rec:"#3", n:"acc",   s:"init", v:"30" }
+      ],
+      chain: [ BLK("n = 20"), FR(3,"items、acc"), GREC, OBJ ],
+      fnobj: { name:"函数对象 sum", kind:"fnobj", lines:["[[Environment]] → 全局记录","创建处即全局，调用时作为新记录的外层"] },
+      note: "模型一帧：栈上四个上下文；当前 sum 的词法环境在块记录、变量环境在函数记录 #3；链经 [[OuterEnv]] 接到全局记录，全局记录的对象记录绑定到全局对象。" }
+  ] };
+
+  /* ---- 图 1-2：建链与退栈 ---- */
+  PLAYER_CFG["grow"] = { board:"stack", source: SRC, steps: [
+    { line: 1, stage: "开始", items: [G],
+      f: { ces:"脚本第 1 条语句", fn:"null", env:"全局记录（对象记录 + 声明记录）", venv:"同一条全局记录" },
+      hot: ["LexicalEnvironment","VariableEnvironment"], binds: [],
+      chain: [ GREC, OBJ ],
+      note: "脚本任务开始：先建全局上下文，再由它指向全局记录与全局对象。记录里还没有绑定。" },
+
+    { line: 1, stage: "声明实例化", items: [G],
+      f: { ces:"脚本第 1 条语句", fn:"null", env:"全局记录（对象记录 + 声明记录）", venv:"同一条全局记录" },
+      hot: ["LexicalEnvironment"], binds: GBINDS,
+      chain: [ { name:"全局记录", lines:["对象记录：total、sum、checkout","声明记录：rate、cart"], bind:"[[OuterEnv]]：null", state:"hit" }, OBJ ],
+      note: "声明实例化：total 进对象记录（undefined）；rate 与 cart 在声明记录占位、未初始化；sum 与 checkout 已是完整函数对象，挂在全局对象上。" },
+
+    { line: 15, stage: "调用", items: [G, C1b],
+      f: { ces:"函数体第 1 条语句", fn:"checkout", env:"函数记录 #1（外层 → 全局）", venv:"同一条函数记录" },
+      hot: ["LexicalEnvironment"], binds: [ { rec:"#1", n:"p", s:"init", v:"2" } ],
+      chain: [ FR(1,"p = 2","hit"), GREC, OBJ ],
+      note: "第 15 行调用 checkout：新建上下文与函数记录 #1，外层抄自 checkout 的 [[Environment]]，指向全局记录；p 绑成 2。" },
+
+    { line: 13, stage: "调用", items: [G, C1b, C2],
+      f: { ces:"方法体第 1 条语句", fn:"total（cart 的方法）", env:"函数记录 #2（外层 → 全局）", venv:"同一条函数记录" },
+      hot: ["LexicalEnvironment"], binds: [ { rec:"#2", n:"this", s:"init", v:"cart" } ],
+      chain: [ FR(2,"this = cart","hit"), GREC, OBJ ],
+      note: "第 13 行调用 cart.total()：函数记录 #2。调用点 Base 是 cart，this 绑定为 cart；外层同样指向全局记录。" },
+
+    { line: 10, stage: "调用", items: [G, C1b, C2, C3],
+      f: { ces:"函数体第 1 条语句", fn:"sum", env:"函数记录 #3（外层 → 全局）", venv:"同一条函数记录" },
+      hot: ["LexicalEnvironment"], binds: [ { rec:"#3", n:"items", s:"init", v:"[10, 20]" } ],
+      chain: [ FR(3,"items = [10, 20]","hit"), GREC, OBJ ],
+      note: "第 10 行调用 sum：第三次函数调用。栈上四个上下文（三次调用加全局），三条函数记录外层都指向全局记录。" },
+
+    { line: 5, stage: "块记录", items: [G, C1b, C2, C3],
+      f: { ces:"第 5 行", fn:"sum", env:"块记录（n）外层 → 函数记录 #3", venv:"函数记录 #3" },
+      hot: ["LexicalEnvironment","VariableEnvironment"],
+      binds: [
+        { rec:"块记录", n:"n", s:"init", v:"20（本轮新建）" },
+        { rec:"#3", n:"items", s:"init", v:"[10, 20]" },
+        { rec:"#3", n:"acc",   s:"init", v:"30" }
+      ],
+      chain: [ BLK("n = 20","hit"), FR(3,"items、acc"), GREC, OBJ ],
+      note: "第 5 行：for 每轮新建块记录装 n。此刻词法环境在块记录、变量环境仍是函数记录 #3。" },
+
+    { line: 6, stage: "退回", items: [G, C1b, C2],
+      f: { ces:"第 6 行", fn:"total（cart 的方法）", env:"函数记录 #2（外层 → 全局）", venv:"同一条函数记录" },
+      hot: ["code evaluation state"], binds: [ { rec:"#2", n:"this", s:"init", v:"cart" } ],
+      chain: [ FR(2,"this = cart"), GREC, OBJ ],
+      note: "sum 返回 30：上下文出栈，函数记录 #3 不再被引用；块记录在每轮迭代结束时已退出链。" },
+
+    { line: 10, stage: "退回", items: [G, C1b],
+      f: { ces:"第 10 行", fn:"checkout", env:"函数记录 #1（外层 → 全局）", venv:"同一条函数记录" },
+      hot: ["code evaluation state"], binds: [ { rec:"#1", n:"p", s:"init", v:"2" } ],
+      chain: [ FR(1,"p = 2"), GREC, OBJ ],
+      note: "total() 返回 60：同理出栈。栈上只剩 checkout 与脚本两层。" },
+
+    { line: 15, stage: "退回", items: [G],
+      f: { ces:"脚本求值完毕", fn:"null", env:"全局记录（对象记录 + 声明记录）", venv:"同一条全局记录" },
+      hot: ["code evaluation state"], binds: GBINDS_FINAL,
+      chain: [ GREC, OBJ ],
+      note: "checkout 交回 62 后出栈。脚本已求值完毕，全局记录里的绑定全部就位：total = 0、rate = 2、cart 是对象、sum 与 checkout 是函数对象。脚本结束后全局上下文退出，但全局对象仍在。" }
+  ] };
+
+  /* ---- 图 1-3：查找路径 ---- */
+  var FSRC = [
+    "var rate = 2;            // 全局·声明记录",
+    "function sum(items) {",
+    "  let acc = 0;           // 函数记录 #3",
+    "  for (const n of items) {",
+    "    acc += n;            // 读 acc：上溯一层",
+    "    rate;                // 读 rate：上溯两层",
+    "    let x = 1;           // let：绑在块记录",
+    "    var y = 1;           // var：绑在函数记录",
+    "    notDefined;          // 链终点：抛错",
+    "  }",
+    "  return acc;",
+    "}",
+    "sum([10, 20]);"
+  ];
+  function FCHAIN(bs, fs, gs, os, bd, fd){
+    return [ BLK(bd || "n = 20", bs), FR(3, fd || "items、acc", fs),
+             { name:"全局记录", lines:["对象记录：sum","声明记录：rate"], bind:"[[OuterEnv]]：null", state:gs },
+             { name:"全局对象 globalThis", lines:["sum 是属性"], state:os } ];
+  }
+  var FBINDS = [
+    { rec:"块记录", n:"n", s:"init", v:"20（本轮新建）" },
+    { rec:"#3", n:"items", s:"init", v:"[10, 20]" },
+    { rec:"#3", n:"acc",   s:"init", v:"10 → 30（本轮）" }
+  ];
+  var FB_LET = FBINDS.concat([{ rec:"块记录", n:"x", s:"init", v:"1" }]);
+  var FB_VAR = FBINDS.concat([{ rec:"#3", n:"y", s:"init", v:"1" }]);
+  function FFat(l){ return { ces:"第 "+l+" 行（循环体）", fn:"sum", env:"块记录（n）外层 → 函数记录 #3", venv:"函数记录 #3" }; }
+  var FST = [G, C3];
+  PLAYER_CFG["find"] = { board:"stack", source: FSRC, steps: [
+    { line: 5, stage: "就位", items: FST, f: FFat(5), hot: ["LexicalEnvironment"], binds: FBINDS,
+      chain: FCHAIN("","","",""),
+      note: "查找起点是词法环境：for-of 每轮迭代新建块记录，此刻链为 块记录 → 函数记录 #3 → 全局记录。" },
+    { line: 5, stage: "一层命中", items: FST, f: FFat(5), hot: [], binds: FBINDS,
+      chain: FCHAIN("miss","hit","miss","miss"),
+      note: "读 acc：块记录只有 n；沿 [[OuterEnv]] 到函数记录 #3 命中。走一层就停。" },
+    { line: 6, stage: "两层命中", items: FST, f: FFat(6), hot: [], binds: FBINDS,
+      chain: FCHAIN("miss","miss","hit","miss"),
+      note: "读 rate：块与函数记录都没有；到全局记录，先问对象记录没有、再问声明记录命中 2。走两层。" },
+    { line: 7, stage: "let 落块", items: FST, f: FFat(7), hot: [], binds: FB_LET,
+      chain: FCHAIN("hit","miss","miss","miss","n = 20、x = 1"),
+      note: "第 7 行 let x = 1：绑定建在块记录，读 x 本层命中；块记录每轮迭代退出链，x 随之消失。" },
+    { line: 8, stage: "var 落函数", items: FST, f: FFat(8), hot: [], binds: FB_VAR,
+      chain: FCHAIN("miss","hit","miss","miss","n = 20","items、acc、y"),
+      note: "第 8 行 var y = 1：绑定建在函数记录（VariableEnvironment）；读 y 从块记录出发、穿透到函数记录命中。" },
+    { line: 9, stage: "未命中", items: FST, f: FFat(9), hot: [], binds: FB_VAR,
+      chain: FCHAIN("miss","miss","miss","miss","n = 20","items、acc、y"),
+      note: "读 notDefined：三层都没有，抛 ReferenceError，而不是返回 undefined；循环在此终止。" },
+    { line: 9, stage: "结论", items: FST, f: FFat(9), hot: [], binds: FB_VAR,
+      chain: FCHAIN("","","",""),
+      note: "let 与 var 写在同一个块里，查找路径相同、落点不同：let 停块记录，var 穿透到函数记录。这是 var 在块外也读得到的唯一原因。" }
+  ] };
+
+  PLAYER_CFG["life"] = {
+    board: "stack",
+    source: [
+      "var total = 0;",
+      "let rate = 2;",
+      "function sum(items) {",
+      "  let acc = 0;",
+      "  for (const n of items) acc += n;",
+      "  return acc;",
+      "}",
+      "const cart = {",
+      "  items: [10, 20],",
+      "  total() { return sum(this.items) * rate; }",
+      "};",
+      "function checkout(p) {",
+      "  return cart.total() + p;",
+      "}",
+      "checkout(rate);"
+    ],
+    steps: [
+      { line: null, stage: "创建·声明实例化", items: [G],
+        f: { ces:"脚本第 1 条语句", fn:"null", env:"全局记录（对象记录 + 声明记录）", venv:"同一条全局记录" },
+        hot: ["LexicalEnvironment","VariableEnvironment"],
+        binds: [
+          { rec:"对象记录", n:"total",    s:"undef",  v:"undefined" },
+          { rec:"声明记录", n:"rate",     s:"uninit", v:"未初始化" },
+          { rec:"对象记录", n:"sum",      s:"fn",     v:"函数对象" },
+          { rec:"声明记录", n:"cart",     s:"uninit", v:"未初始化" },
+          { rec:"对象记录", n:"checkout", s:"fn",     v:"函数对象" }
+        ],
+        chain: CHG,
+        note: "脚本一句都还没跑，声明实例化已完成：total 是 undefined；rate 与 cart 建了绑定却没有值；两个函数已是完整对象。total、sum、checkout 三者进对象记录，所以都是全局对象的属性。" },
+
+      { line: 1, stage: "求值", items: [G],
+        f: { ces:"脚本第 2 条语句", fn:"null", env:"全局记录（对象记录 + 声明记录）", venv:"同一条全局记录" },
+        hot: ["LexicalEnvironment"],
+        binds: [
+          { rec:"对象记录", n:"total",    s:"init",   v:"0" },
+          { rec:"声明记录", n:"rate",     s:"uninit", v:"未初始化" },
+          { rec:"对象记录", n:"sum",      s:"fn",     v:"函数对象" },
+          { rec:"声明记录", n:"cart",     s:"uninit", v:"未初始化" },
+          { rec:"对象记录", n:"checkout", s:"fn",     v:"函数对象" }
+        ],
+        chain: CHG,
+        note: "第 1 行：total 被赋成 0。它在对象记录里，所以 globalThis.total 同时变成 0。" },
+
+      { line: 2, stage: "求值", items: [G],
+        f: { ces:"脚本第 3 条语句", fn:"null", env:"全局记录（对象记录 + 声明记录）", venv:"同一条全局记录" },
+        hot: ["LexicalEnvironment"],
+        binds: [
+          { rec:"对象记录", n:"total",    s:"init",   v:"0" },
+          { rec:"声明记录", n:"rate",     s:"init",   v:"2" },
+          { rec:"对象记录", n:"sum",      s:"fn",     v:"函数对象" },
+          { rec:"声明记录", n:"cart",     s:"uninit", v:"未初始化" },
+          { rec:"对象记录", n:"checkout", s:"fn",     v:"函数对象" }
+        ],
+        chain: CHG,
+        note: "第 2 行：rate 初始化成 2，死区到此结束。它在声明记录里，globalThis.rate 仍然取不到。" },
+
+      { line: 8, stage: "求值", items: [G],
+        f: { ces:"脚本第 4 条语句", fn:"null", env:"全局记录（对象记录 + 声明记录）", venv:"同一条全局记录" },
+        hot: ["LexicalEnvironment"],
+        binds: [
+          { rec:"对象记录", n:"total",    s:"init", v:"0" },
+          { rec:"声明记录", n:"rate",     s:"init", v:"2" },
+          { rec:"对象记录", n:"sum",      s:"fn",   v:"函数对象" },
+          { rec:"声明记录", n:"cart",     s:"init", v:"{ items, total }" },
+          { rec:"对象记录", n:"checkout", s:"fn",   v:"函数对象" }
+        ],
+        chain: CHG,
+        note: "第 8–11 行：cart 绑定到对象字面量。方法 total 作为函数对象被创建，它记住的外层就是这条全局记录。" },
+
+      { line: 15, stage: "求值", items: [G],
+        f: { ces:"求值实参 rate", fn:"null", env:"全局记录（对象记录 + 声明记录）", venv:"同一条全局记录" },
+        hot: [],
+        binds: [
+          { rec:"对象记录", n:"total",    s:"init", v:"0" },
+          { rec:"声明记录", n:"rate",     s:"init", v:"2" },
+          { rec:"对象记录", n:"sum",      s:"fn",   v:"函数对象" },
+          { rec:"声明记录", n:"cart",     s:"init", v:"{ items, total }" },
+          { rec:"对象记录", n:"checkout", s:"fn",   v:"函数对象" }
+        ],
+        chain: CHG,
+        note: "第 15 行先求值实参：rate 沿声明记录取到 2。" },
+
+      { line: 15, stage: "创建", items: [G, C1],
+        f: { ces:"函数体第 1 条语句", fn:"checkout", env:"函数记录 #1（外层 → 全局）", venv:"同一条函数记录" },
+        hot: ["code evaluation state","Function","LexicalEnvironment","VariableEnvironment"],
+        binds: [],
+        chain: CH1a,
+        note: "为 checkout 建一条新上下文。记录的外层指针指向全局记录，Function 填入 checkout，代码求值状态指向函数体第一行。此刻记录里还没有任何绑定。" },
+
+      { line: 12, stage: "声明实例化", items: [G, C1b],
+        f: { ces:"函数体第 1 条语句", fn:"checkout", env:"函数记录 #1（外层 → 全局）", venv:"同一条函数记录" },
+        hot: ["LexicalEnvironment"],
+        binds: [ { rec:"#1", n:"p", s:"init", v:"2" } ],
+        chain: CH1,
+        note: "声明实例化：参数 p 建成绑定并初始化 2。函数体里既没有 var 也没有 let，所以两个环境字段指向同一条记录。" },
+
+      { line: 13, stage: "求值", items: [G, C1b],
+        f: { ces:"第 13 行", fn:"checkout", env:"函数记录 #1（外层 → 全局）", venv:"同一条函数记录" },
+        hot: [],
+        binds: [ { rec:"#1", n:"p", s:"init", v:"2" } ],
+        chain: CH1,
+        note: "第 13 行：cart 沿全局记录取到对象；再取 .total，得到一条 Reference——Base 是 cart，名字是 total。" },
+
+      { line: 10, stage: "创建", items: [G, C1b, C2],
+        f: { ces:"方法体第 1 条语句", fn:"total（cart 的方法）", env:"函数记录 #2（外层 → 全局）", venv:"同一条函数记录" },
+        hot: ["code evaluation state","Function","LexicalEnvironment","VariableEnvironment"],
+        binds: [ { rec:"#2", n:"this", s:"init", v:"cart" } ],
+        chain: CH2,
+        note: "调用点的 Base 是 cart，新上下文的 this 绑定因此是 cart，状态 initialized。外层指针指向全局记录——方法写在全局的 cart 里。" },
+
+      { line: 10, stage: "求值", items: [G, C1b, C2],
+        f: { ces:"第 10 行", fn:"total（cart 的方法）", env:"函数记录 #2（外层 → 全局）", venv:"同一条函数记录" },
+        hot: [],
+        binds: [ { rec:"#2", n:"this", s:"init", v:"cart" } ],
+        chain: CH2,
+        note: "第 10 行：this.items 取到 [10, 20]，随即调用 sum。" },
+
+      { line: 10, stage: "创建", items: [G, C1b, C2, C3a],
+        f: { ces:"函数体第 1 条语句", fn:"sum", env:"函数记录 #3（外层 → 全局）", venv:"同一条函数记录" },
+        hot: ["code evaluation state","Function","LexicalEnvironment","VariableEnvironment"],
+        binds: [],
+        chain: CH3b,
+        note: "为 sum 建一条新上下文，外层同样指向全局记录。此刻记录里还没有任何绑定。" },
+
+      { line: 4, stage: "声明实例化", items: [G, C1b, C2, C3],
+        f: { ces:"函数体第 1 条语句", fn:"sum", env:"函数记录 #3（外层 → 全局）", venv:"同一条函数记录" },
+        hot: ["LexicalEnvironment"],
+        binds: [
+          { rec:"#3", n:"items", s:"init",   v:"[10, 20]" },
+          { rec:"#3", n:"acc",   s:"uninit", v:"未初始化" }
+        ],
+        chain: CH3a,
+        note: "声明实例化：参数 items 绑为 [10, 20]；acc 建了绑定但尚未初始化，处于死区。" },
+
+      { line: 4, stage: "求值", items: [G, C1b, C2, C3],
+        f: { ces:"第 4 行", fn:"sum", env:"函数记录 #3（外层 → 全局）", venv:"同一条函数记录" },
+        hot: ["LexicalEnvironment"],
+        binds: [
+          { rec:"#3", n:"items", s:"init", v:"[10, 20]" },
+          { rec:"#3", n:"acc",   s:"init", v:"0" }
+        ],
+        chain: CH3,
+        note: "第 4 行：acc 初始化为 0，它的死区到此结束。" },
+
+      { line: 5, stage: "求值", items: [G, C1b, C2, C3],
+        f: { ces:"第 5 行", fn:"sum", env:"块记录（n）外层 → 函数记录 #3", venv:"函数记录 #3" },
+        hot: ["LexicalEnvironment","VariableEnvironment"],
+        binds: [
+          { rec:"块记录", n:"n", s:"init", v:"20（本轮新建）" },
+          { rec:"#3", n:"items", s:"init", v:"[10, 20]" },
+          { rec:"#3", n:"acc",   s:"init", v:"30" }
+        ],
+        chain: CH4,
+        note: "第 5 行：for 每轮新建一条块记录，n 挂在这条上；acc 仍在函数记录里。此刻两个环境字段指向不同的记录——本例唯一一次分离。" },
+
+      { line: 6, stage: "退出", items: [G, C1b, C2],
+        f: { ces:"第 6 行", fn:"total（cart 的方法）", env:"函数记录 #2（外层 → 全局）", venv:"同一条函数记录" },
+        hot: ["code evaluation state"],
+        binds: [ { rec:"#2", n:"this", s:"init", v:"cart" } ],
+        chain: CH2,
+        note: "第 6 行：sum 返回 30，上下文出栈，30 交回调用处。函数记录 #3 不再被引用；块记录早在迭代结束时退出链。" },
+
+      { line: 10, stage: "退出", items: [G, C1b],
+        f: { ces:"第 10 行", fn:"checkout", env:"函数记录 #1（外层 → 全局）", venv:"同一条函数记录" },
+        hot: ["code evaluation state"],
+        binds: [ { rec:"#1", n:"p", s:"init", v:"2" } ],
+        chain: CH1,
+        note: "第 10 行：30 × rate（沿声明记录取到 2）= 60；total() 上下文出栈，60 交回 checkout 的第 13 行。" },
+
+      { line: 15, stage: "退出", items: [G],
+        f: { ces:"脚本求值完毕", fn:"null", env:"全局记录（对象记录 + 声明记录）", venv:"同一条全局记录" },
+        hot: ["code evaluation state"],
+        binds: [
+          { rec:"对象记录", n:"total",    s:"init", v:"0" },
+          { rec:"声明记录", n:"rate",     s:"init", v:"2" },
+          { rec:"对象记录", n:"sum",      s:"fn",   v:"函数对象" },
+          { rec:"声明记录", n:"cart",     s:"init", v:"{ items, total }" },
+          { rec:"对象记录", n:"checkout", s:"fn",   v:"函数对象" }
+        ],
+        chain: CHG,
+        note: "60 + p（= 2）得 62。checkout 出栈，运行中的上下文回到脚本；最后全局上下文也出栈，脚本结束。记录里只剩全局那条。" }
+    ]
+  };
+})();
+</script>
+  </main>
+</div>
+<script>
+/* DocKit：代码高亮、演示播放器、主题、抽屉。无外部依赖。 */
+(function(global){
+"use strict";
+
+/* ================= 代码高亮 ================= */
+function esc(s){
+  return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+var KEYWORDS = "function|const|let|var|return|if|else|for|while|new|class|this|typeof|delete|in|of|await|async|yield|throw|try|catch|switch|case|break|continue|do|instanceof|void|undefined|true|false|null";
+
+function hl(line){
+  /* «name» 标记的标识符先藏起来，避免被关键词规则误伤 */
+  var marks = [];
+  var src = line.replace(/«([^»]+)»/g, function(m, name){
+    marks.push(name);
+    return "\u0001" + (marks.length - 1) + "\u0002";
+  });
+  var out = esc(src).replace(
+    /(\/\/[^\n]*)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|(\b(?:function|const|let|var|return|if|else|for|while|new|class|this|typeof|delete|in|of|await|async|yield|throw|try|catch|switch|case|break|continue|do|instanceof|void|undefined|true|false|null)\b)|(\b\d+\b)|(\u0001\d+\u0002)/g,
+    function(m, cm, str, kw, num, mk){
+      if(cm) return '<span class="tk-cm">'+cm+'</span>';
+      if(str) return '<span class="tk-str">'+str+'</span>';
+      if(kw) return '<span class="tk-kw">'+kw+'</span>';
+      if(num) return '<span class="tk-num">'+num+'</span>';
+      if(mk){
+        var name = marks[parseInt(mk.replace(/[\u0001\u0002]/g,""), 10)];
+        return '<span class="tid">'+name+'</span>';
+      }
+      return m;
+    }
+  );
+  return out;
+}
+
+/* ================= 面板渲染 ================= */
+var RENDER = {
+  stack: function(items){
+    if(!items || !items.length) return '<div class="empty">栈为空</div>';
+    return items.map(function(f, i){
+      var isTop = i === items.length - 1;
+      return '<div class="frame'+(isTop ? " top" : "")+'">'+
+        (isTop ? '<span class="topflag">栈顶</span>' : "")+
+        '<div class="fname">'+f.name+'</div>'+
+        '<div class="fdet">'+f.detail+'</div>'+
+        (f.ret ? '<div class="fret">→ '+f.ret+'</div>' : "")+
+      '</div>';
+    }).join("");
+  },
+  chain: function(items){
+    return (items || []).map(function(c){
+      var det = "";
+      if(c.lines){ det = c.lines.map(function(l){
+        var m = /^([^：]{1,8}：)(.+)$/.exec(l);
+        if(m){ return '<div class="cd"><span class="ck">'+hl(m[1])+'</span><span class="cv">'+hl(m[2])+'</span></div>'; }
+        return '<div class="cd">'+hl(l)+'</div>';
+      }).join(""); }
+      else if(c.detail){ det = '<div class="cd">'+hl(c.detail)+'</div>'; }
+      return '<div class="clayer'+(c.state ? " "+c.state : "")+(c.kind ? " "+c.kind : "")+'">'+
+        '<div class="cn">'+c.name+'</div>'+
+        det+
+        (c.bind ? '<div class="cbind">'+c.bind+'</div>' : "")+
+      '</div>';
+    }).join("");
+  },
+  states: function(items){
+    return (items || []).map(function(s){
+      return '<div class="srow">'+
+        '<div class="sname">'+s.name+'</div>'+
+        '<div><span class="sstate" data-s="'+s.state+'">'+s.label+'</span>'+
+          (s.tip ? '<div class="stip">'+s.tip+'</div>' : "")+
+        '</div>'+
+      '</div>';
+    }).join("");
+  }
+};
+
+/* 上下文面板：七个字段 + 绑定 + 环境链 */
+var CTXFIELDS = ["code evaluation state","Function","Realm","ScriptOrModule","LexicalEnvironment","VariableEnvironment","PrivateEnvironment"];
+
+RENDER.ctx = function(step, omitChain){
+  if(!step) return '<div class="empty">尚未开始</div>';
+  /* 对象视图：一组自定义行，hot 指定高亮行 */
+  if(step.o){
+    var o = step.o;
+    return '<div class="cflds">' + o.rows.map(function(r, k){
+      return '<div class="cfield'+(o.hot === k ? " hot" : "")+'"><span class="k">'+r[0]+
+             '</span><span class="v">'+hl(String(r[1]))+'</span></div>';
+    }).join("") + '</div>' + (o.note ? '<div class="cnote">' + hl(o.note) + '</div>' : "");
+  }
+  var f = step.f || {};
+  var vals = {
+    "code evaluation state": f.ces || "—",
+    "Function": f.fn || "null",
+    "Realm": f.realm || "浏览器 realm",
+    "ScriptOrModule": f.sm || "script",
+    "LexicalEnvironment": f.env || "—",
+    "VariableEnvironment": f.venv || "—",
+    "PrivateEnvironment": f.priv || "null"
+  };
+  var hot = step.hot || [];
+  var html = '<div class="cflds">' + CTXFIELDS.map(function(k){
+    var on = hot.indexOf(k) >= 0 ? " hot" : "";
+    return '<div class="cfield'+on+'"><span class="k">'+k+'</span><span class="v">'+hl(String(vals[k]))+'</span></div>';
+  }).join("") + '</div>';
+
+  if(step.binds && step.binds.length){
+    html += '<div class="csub">这层记录里的绑定</div>' + step.binds.map(function(b){
+      return '<div class="brow"><span class="brec">'+b.rec+'</span><span class="bn">'+b.n+'</span>'+
+             '<span class="bs sstate" data-s="'+b.s+'">'+b.v+'</span></div>';
+    }).join("");
+  }
+  if(step.chain && step.chain.length && !omitChain){
+    html += '<div class="csub">环境记录链</div><div class="board chainboard">'+RENDER.chain(step.chain)+'</div>';
+  }
+  if(step.xnote && !omitChain){
+    html += '<div class="cnote">' + hl(step.xnote) + '</div>';
+  }
+  return html;
+};
+
+/* ================= 播放器 ================= */
+function Player(root, cfg){
+  var codeEl = root.querySelector(".js-code");
+  var boardEl = root.querySelector(".js-board");
+  var narrEl = root.querySelector(".js-narr");
+  var labelEl = root.querySelector(".js-label");
+  var stageEl = root.querySelector(".js-stage");
+  var depthEl = root.querySelector(".js-depth");
+  var prvBtn = root.querySelector(".js-prv");
+  var stepBtn = root.querySelector(".js-step");
+  var board = cfg.board || "stack";
+  var allSteps = cfg.steps;
+  var ctxEl = root.querySelector(".js-ctx");
+  var chainEl = root.querySelector(".js-chain");
+  var rangeAttr = root.getAttribute("data-range");
+  var steps = allSteps, stepOf = allSteps.map(function(_, k){ return k; });
+  if(rangeAttr){
+    stepOf = [];
+    rangeAttr.split(",").forEach(function(seg){
+      var t = seg.split("-");
+      var a = parseInt(t[0], 10), b = parseInt(t[1] || t[0], 10);
+      for(var k = a; k <= b; k++){
+        if(k >= 1 && k <= allSteps.length) stepOf.push(k - 1);
+      }
+    });
+    steps = stepOf.map(function(k){ return allSteps[k]; });
+  }
+  var i = 0;
+
+  var lines = {};
+  codeEl.innerHTML = (cfg.source || []).map(function(line, idx){
+    var n = idx + 1;
+    return '<div class="ln" data-line="'+n+'"><span class="num">'+n+
+           '</span><span class="txt">'+(hl(line) || "&nbsp;")+'</span></div>';
+  }).join("");
+  Array.prototype.forEach.call(codeEl.children, function(el){
+    lines[el.getAttribute("data-line")] = el;
+  });
+  boardEl.classList.add(board === "stack" ? "top" : board);
+
+  var prevNames = [], prevTexts = [], prevVals = [], prevBrows = 0, prevChains = [];
+
+  function paint(step, idx){
+    Array.prototype.forEach.call(codeEl.children, function(el){ el.classList.remove("active"); });
+    if(step && lines[step.line]) lines[step.line].classList.add("active");
+
+    var items = step ? (step.items || []) : [];
+    boardEl.innerHTML = RENDER[board](items);
+    if(depthEl) depthEl.textContent = items.length;
+
+    /* 新出现的栈帧淡入；已有帧保持原位，只随样式平滑过渡 */
+    var names = items.map(function(f){ return f.name || f.label || ""; });
+    var texts = items.map(function(f){ return [f.detail || "", f.ret || ""].join("|"); });
+    Array.prototype.forEach.call(boardEl.children, function(el, k){
+      if(k >= names.length) return;
+      if(prevNames.indexOf(names[k]) < 0){ el.classList.add("new"); return; }
+      if(prevTexts[k] === texts[k]) return;
+      var det = el.querySelector(".fdet"), ret = el.querySelector(".fret");
+      if(det) det.classList.add("chg");
+      if(ret) ret.classList.add("chg");
+    });
+    prevNames = names;
+    prevTexts = texts;
+
+    if(ctxEl){
+      ctxEl.innerHTML = RENDER.ctx(step, !!chainEl);
+      /* 字段值变了：整行淡入并短暂描边 */
+      var vals = ctxEl.querySelectorAll(".cfield .v");
+      Array.prototype.forEach.call(vals, function(el, k){
+        var t = el.textContent;
+        if(prevVals.length && prevVals[k] !== t){
+          var row = el.parentNode;
+          row.classList.add("chg");
+        }
+        prevVals[k] = t;
+      });
+      /* 新增绑定行 */
+      var brows = ctxEl.querySelectorAll(".brow");
+      Array.prototype.forEach.call(brows, function(el, k){
+        if(k >= prevBrows) el.classList.add("chg");
+      });
+      prevBrows = brows.length;
+    }
+    if(chainEl){
+      var ch = (step && step.chain) || [];
+      var extra = "";
+      if(step && step.fnobj){
+        extra = RENDER.chain([step.fnobj]);
+      }
+      chainEl.innerHTML = '<div class="board chainboard">'+RENDER.chain(ch)+extra+'</div>';
+      var cnames = [];
+      Array.prototype.forEach.call(chainEl.querySelectorAll(".clayer"), function(el){
+        var n = el.querySelector(".cn") ? el.querySelector(".cn").textContent : "";
+        cnames.push(n);
+        if(prevChains.indexOf(n) < 0 && prevChains.length) el.classList.add("chg");
+      });
+      prevChains = cnames;
+    }else if(ctxEl){
+      var cnames2 = [];
+      Array.prototype.forEach.call(ctxEl.querySelectorAll(".clayer"), function(el){
+        var n = el.querySelector(".cn") ? el.querySelector(".cn").textContent : "";
+        cnames2.push(n);
+        if(prevChains.indexOf(n) < 0 && prevChains.length) el.classList.add("chg");
+      });
+      prevChains = cnames2;
+    }
+    if(stageEl) stageEl.textContent = step ? step.stage : "—";
+
+    if(!step){
+      narrEl.innerHTML = '<span class="idx">·</span>没有更多步骤。';
+      if(labelEl) labelEl.textContent = "未开始";
+    }else{
+      var gi = stepOf[idx] + 1;
+      narrEl.innerHTML = '<span class="idx">'+gi+"/"+allSteps.length+'</span>'+step.note;
+      if(labelEl) labelEl.textContent = "第 "+gi+" 步 / "+allSteps.length;
+    }
+    narrEl.classList.remove("swap");
+    void narrEl.offsetWidth;
+    narrEl.classList.add("swap");
+  }
+  function go(n){
+    i = Math.max(0, Math.min(n, steps.length - 1));
+    paint(steps[i] || null, i);
+    if(prvBtn) prvBtn.disabled = i <= 0;
+    if(stepBtn) stepBtn.disabled = i >= steps.length - 1;
+  }
+  if(steps.length <= 1){
+    Array.prototype.forEach.call(root.querySelectorAll(".js-prv, .js-step"), function(b){
+      b.style.display = "none";
+    });
+  }else{
+    if(prvBtn) prvBtn.addEventListener("click", function(){ go(i - 1); });
+    if(stepBtn) stepBtn.addEventListener("click", function(){ go(i + 1); });
+  }
+  go(0);
+}
+
+/* ================= 静态代码块 ================= */
+function renderStatic(){
+  Array.prototype.forEach.call(document.querySelectorAll(".js-static"), function(el){
+    var raw = el.getAttribute("data-src") || "";
+    el.innerHTML = raw.split("\n").map(function(line, idx){
+      var n = idx + 1;
+      return '<div class="ln"><span class="num">'+n+'</span><span class="txt">'+(hl(line) || "&nbsp;")+'</span></div>';
+    }).join("");
+  });
+}
+
+var EXTERNAL = global.PLAYER_CFG || {};
+global.DocKit = {
+  hl: hl,
+  boot: function(){
+    renderStatic();
+    Array.prototype.forEach.call(document.querySelectorAll("[data-player]"), function(el){
+      var id = el.getAttribute("data-player");
+      if(EXTERNAL[id]) Player(el, EXTERNAL[id]);
+    });
+  }
+};
+global.DocKit.boot();
+
+/* ================= 主题 ================= */
+(function(){
+  var root = document.documentElement;
+  var btn = document.getElementById("themeToggle");
+  if(!btn) return;
+  function store(v){ try{ localStorage.setItem("jsdoc-theme", v); }catch(e){} }
+  function read(){ try{ return localStorage.getItem("jsdoc-theme"); }catch(e){ return null; } }
+  function apply(t){
+    root.setAttribute("data-theme", t);
+    btn.textContent = t === "light" ? "☾" : "☀";
+    btn.title = t === "light" ? "切换到深色" : "切换到浅色";
+    store(t);
+  }
+  var saved = read();
+  var prefersLight = global.matchMedia && global.matchMedia("(prefers-color-scheme: light)").matches;
+  apply(saved || (prefersLight ? "light" : "dark"));
+  btn.addEventListener("click", function(){
+    apply(root.getAttribute("data-theme") === "light" ? "dark" : "light");
+  });
+})();
+
+/* ================= 窄屏抽屉 ================= */
+(function(){
+  var side = document.getElementById("side");
+  var scrim = document.getElementById("scrim");
+  var btn = document.getElementById("navToggle");
+  if(!side || !btn) return;
+  function open(){
+    side.classList.add("open");
+    scrim.classList.add("on");
+    btn.setAttribute("aria-expanded","true");
+  }
+  function close(){
+    side.classList.remove("open");
+    scrim.classList.remove("on");
+    btn.setAttribute("aria-expanded","false");
+  }
+  btn.addEventListener("click", function(){
+    side.classList.contains("open") ? close() : open();
+  });
+  if(scrim) scrim.addEventListener("click", close);
+  document.addEventListener("keydown", function(e){ if(e.key === "Escape") close(); });
+  Array.prototype.forEach.call(side.querySelectorAll("a"), function(a){
+    a.addEventListener("click", close);
+  });
+  var mq = global.matchMedia("(min-width:1000px)");
+  if(mq.addEventListener){ mq.addEventListener("change", function(e){ if(e.matches) close(); }); }
+})();
+
+})(window);
+</script>
+</body>
+</html>

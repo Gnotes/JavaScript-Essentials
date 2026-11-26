@@ -1,0 +1,1360 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 6 章 原型链 · JAVASCRIPT 基础原理</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#0a0c10; --panel:#111620; --panel-2:#161c27; --panel-3:#1b2230;
+  --line:rgba(255,255,255,.085); --line-2:rgba(255,255,255,.16);
+  --txt:#dee5ee; --dim:#8892a3; --dim-2:#66707f;
+  --accent:#5ac8fa; --violet:#a78bfa; --green:#5dd39e; --amber:#f2b661; --red:#ff6b6b;
+  --code-bg:#0d1117; --code-fg:#dee5ee;
+  --tk-kw:#c678dd; --tk-str:#98c379; --tk-num:#d19a66; --tk-cm:#5c6675; --tk-fn:#61afef;
+  --term-cn:#96d9f2; --term-en:#8ec9e2;
+  --hit:rgba(90,200,250,.13); --hit-soft:rgba(90,200,250,.055);
+  --hero-a:rgba(90,200,250,.07); --hero-b:rgba(167,139,250,.06);
+  --shadow:0 10px 30px rgba(0,0,0,.45);
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+}
+:root[data-theme="light"]{
+  color-scheme:light;
+  --bg:#f5f7fa; --panel:#ffffff; --panel-2:#f0f3f8; --panel-3:#e8edf5;
+  --line:rgba(16,24,40,.11); --line-2:rgba(16,24,40,.22);
+  --txt:#18202c; --dim:#59657a; --dim-2:#93a0b2;
+  --accent:#0a7ea4; --violet:#6d4ee0; --green:#0f7a55; --amber:#a8650b; --red:#c33a3f;
+  --code-bg:#f7f9fc; --code-fg:#1b2431;
+  --tk-kw:#8959c0; --tk-str:#2c7a3f; --tk-num:#a85b0a; --tk-cm:#8b95a5; --tk-fn:#1d5fd0;
+  --term-cn:#0a6e91; --term-en:#3f7f99;
+  --hit:rgba(10,126,164,.10); --hit-soft:rgba(10,126,164,.06);
+  --hero-a:rgba(10,126,164,.10); --hero-b:rgba(109,78,224,.07);
+  --shadow:0 10px 30px rgba(16,24,40,.14);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0; background:var(--bg); color:var(--txt);
+  font-family:var(--sans); font-size:15.5px; line-height:1.75;
+  -webkit-font-smoothing:antialiased;
+  background-image:radial-gradient(900px 500px at 12% -8%,var(--hero-a),transparent 60%),
+                    radial-gradient(700px 400px at 92% 0%,var(--hero-b),transparent 60%);
+  background-attachment:fixed;
+  transition:background-color .25s, color .25s;
+}
+/* ---------- 顶栏 ---------- */
+.topbar{
+  position:sticky; top:0; z-index:50; display:flex; align-items:center; gap:12px;
+  height:54px; padding:0 16px;
+  background:var(--bg); border-bottom:1px solid var(--line);
+}
+.icon-btn{
+  width:34px; height:34px; flex:none; border-radius:8px; cursor:pointer;
+  border:1px solid var(--line-2); background:var(--panel-2); color:var(--txt);
+  font-size:15px; line-height:1; display:grid; place-items:center; transition:.16s;
+  font-family:var(--sans);
+}
+.icon-btn:hover{border-color:var(--accent); color:var(--accent)}
+#navToggle{display:none}
+.tb-title{
+  font-size:12.5px; color:var(--dim); white-space:nowrap; overflow:hidden;
+  text-overflow:ellipsis; min-width:0;
+}
+.tb-title b{color:var(--txt); font-weight:600}
+.tb-sub{color:var(--dim)}
+.tb-spacer{flex:1}
+.scrim{
+  position:fixed; inset:54px 0 0 0; z-index:40; background:rgba(0,0,0,.5);
+  opacity:0; pointer-events:none; transition:opacity .22s;
+}
+.scrim.on{opacity:1; pointer-events:auto}
+/* ---------- 布局 ---------- */
+.shell{display:grid; grid-template-columns:246px minmax(0,1fr)}
+.side{
+  position:sticky; top:54px; height:calc(100vh - 54px); overflow:auto;
+  border-right:1px solid var(--line); padding:24px 18px 40px;
+  background:var(--bg);
+}
+.brand{font-size:11.5px; letter-spacing:.16em; color:var(--dim-2); margin-bottom:4px}
+.brand-t{font-size:15px; font-weight:600; margin-bottom:22px; color:var(--txt)}
+.brand-t span{color:var(--accent)}
+.toc-label{font-size:11px; letter-spacing:.14em; color:var(--dim-2); margin:20px 0 10px}
+.toc a, .toc div{
+  display:flex; gap:8px; align-items:baseline;
+  padding:6px 8px; border-radius:7px; font-size:12.8px;
+  color:var(--dim); text-decoration:none; transition:.18s; margin-bottom:1px;
+}
+.toc a:hover{background:var(--panel-2); color:var(--txt)}
+.toc .cur{background:var(--hit); color:var(--accent); font-weight:600}
+.toc .pending{color:var(--dim-2); cursor:default}
+.toc .pending em{font-size:10px; font-style:normal; opacity:.6; margin-left:auto}
+.toc-n{font-family:var(--mono); font-size:11px; opacity:.7; min-width:18px}
+.toc .toc-sub{display:block; padding:2px 0 4px; margin:0 0 4px 26px; border-left:1px solid var(--line)}
+.toc .toc-sub a{padding:4px 8px; font-size:12px; margin-bottom:0; border-radius:6px}
+.side-note{margin-top:24px; font-size:11.5px; line-height:1.6; color:var(--dim-2); border-top:1px solid var(--line); padding-top:14px}
+/* ---------- 内容区 ---------- */
+main{width:100%; max-width:min(1180px,94%); margin:0 auto; padding:42px clamp(24px,3.2vw,56px) 90px}
+h1{font-size:30px; line-height:1.35; margin:14px 0 8px; letter-spacing:-.01em; text-wrap:balance}
+h1 b{color:var(--accent); font-weight:700}
+.sub{color:var(--dim); font-size:14px; margin-bottom:34px}
+h2{font-size:19px; margin:38px 0 12px; padding-left:12px; border-left:3px solid var(--accent); line-height:1.4; text-wrap:balance}
+h3{font-size:15.5px; margin:26px 0 8px; color:var(--txt)}
+p{margin:0 0 16px; text-wrap:pretty}
+p .k{color:var(--accent); font-weight:600}
+code.inl{
+  font-family:var(--mono); font-size:.9em; background:var(--panel-3);
+  padding:1px 6px; border-radius:5px; color:var(--accent);
+}
+/* 中英术语对 */
+.term{color:var(--term-cn); font-weight:600}
+.term .en{color:var(--term-en); font-weight:400; font-size:.88em; letter-spacing:.01em; white-space:nowrap}
+/* 代码 */
+.codeblock{border:1px solid var(--line); border-radius:11px; overflow:hidden; background:var(--code-bg); margin:20px 0}
+.codebar{
+  display:flex; align-items:center; gap:8px; padding:8px 14px;
+  background:var(--panel-2); border-bottom:1px solid var(--line);
+  font-family:var(--mono); font-size:11.5px; color:var(--dim);
+}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dim-2)}
+.code{font-family:var(--mono); font-size:13px; line-height:1.85; padding:12px 0; overflow-x:auto; color:var(--code-fg)}
+.objtree{font-family:var(--mono); font-size:12.5px; line-height:1.9; color:var(--code-fg); padding:12px 16px; margin:0; white-space:pre; overflow-x:auto}
+.ln{display:flex; min-height:1.85em; transition:background .22s}
+.ln .num{width:38px; flex:none; text-align:right; padding-right:14px; color:var(--dim-2); font-size:11.5px; user-select:none}
+.ln .txt{white-space:pre; padding-right:18px}
+.ln{position:relative}
+.ln::before{content:""; position:absolute; left:0; top:0; bottom:0; width:2px;
+  background:var(--accent); opacity:0; transition:opacity .24s ease}
+.ln.active{background:var(--hit)}
+.ln.active::before{opacity:1}
+.ln.active .num{color:var(--accent)}
+.tk-kw{color:var(--tk-kw)} .tk-str{color:var(--tk-str)} .tk-num{color:var(--tk-num)}
+.tk-cm{color:var(--tk-cm); font-style:italic} .tk-fn{color:var(--tk-fn)}
+.tid{color:var(--amber); border-bottom:1px dashed currentColor; cursor:default}
+/* 播放器 */
+.player{border:1px solid var(--line); border-radius:13px; background:var(--panel); overflow:hidden; margin:22px 0 26px}
+.pbody{display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+.pbody > div{min-width:0}
+.pcode{border-right:1px solid var(--line); background:var(--code-bg)}
+.ptitle{
+  display:flex; justify-content:space-between; align-items:center; gap:10px;
+  padding:9px 16px; border-bottom:1px solid var(--line);
+  font-size:11.5px; letter-spacing:.08em; color:var(--dim);
+}
+.boardwrap{padding:14px 16px 16px}
+.boardhead{display:flex; justify-content:space-between; align-items:center; font-size:11px; color:var(--dim-2); margin-bottom:10px; letter-spacing:.06em}
+.boardhead b{color:var(--accent); font-family:var(--mono); font-size:12px}
+.board{display:flex; flex-direction:column; gap:8px; min-height:120px; justify-content:flex-start}
+.board.top{flex-direction:column-reverse; justify-content:flex-end}
+.frame{
+  border:1px solid var(--line-2); border-radius:9px; padding:9px 12px;
+  background:var(--panel-3); position:relative;
+}
+.frame.new{animation:frameIn .32s cubic-bezier(.2,.8,.2,1)}
+.frame.top{border-color:var(--accent); background:linear-gradient(160deg,var(--hit),var(--panel-3))}
+@keyframes frameIn{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
+.fname{font-family:var(--mono); font-size:12.5px; color:var(--txt)}
+.fdet{font-family:var(--mono); font-size:11.5px; color:var(--dim); margin-top:2px}
+.fret{font-family:var(--mono); font-size:11.5px; color:var(--green); margin-top:3px}
+.topflag{
+  display:inline-block; font-size:9.5px; letter-spacing:.1em; line-height:1.5;
+  color:var(--accent); border:1px solid var(--line-2); border-radius:4px; padding:0 4px;
+  margin-bottom:5px;
+}
+.empty{color:var(--dim-2); font-size:12.5px; text-align:center; font-family:var(--mono); margin:auto}
+/* 环境链 */
+.clayer{
+  border:1px solid var(--line); border-left:3px solid var(--line-2); border-radius:4px 9px 9px 4px;
+  padding:8px 12px; background:var(--panel-2); transition:.2s;
+}
+.clayer.hit{border-color:var(--accent); border-left-color:var(--accent); background:var(--hit); box-shadow:0 0 0 1px var(--hit) inset}
+.clayer.miss{opacity:.45}
+.clayer .cn{font-family:var(--mono); font-size:12.5px; color:var(--txt)}
+.clayer .cd{font-size:11.5px; color:var(--dim); margin-top:1px}
+.clayer .cd .cv{display:inline-block}
+.clayer .cbind{font-family:var(--mono); font-size:11px; color:var(--green); margin-top:3px}
+/* 绑定状态矩阵 */
+.srow{
+  display:grid; grid-template-columns:74px minmax(0,1fr); gap:10px; align-items:center;
+  border:1px solid var(--line); border-radius:8px; padding:8px 11px; background:var(--panel-2);
+}
+.sname{font-family:var(--mono); font-size:12.5px; color:var(--txt)}
+.sstate{font-family:var(--mono); font-size:11.5px; padding:1px 8px; border-radius:999px; display:inline-block; border:1px solid currentColor; opacity:.95}
+.sstate[data-s="uninit"]{color:var(--red)}
+.sstate[data-s="tdz"]{color:var(--red); background:rgba(255,107,107,.08)}
+.sstate[data-s="undef"]{color:var(--amber)}
+.sstate[data-s="init"]{color:var(--green)}
+.sstate[data-s="fn"]{color:var(--accent)}
+.stip{font-size:11px; color:var(--dim-2); margin-top:4px}
+.narration{
+  border-top:1px solid var(--line); padding:12px 16px; font-size:13.5px;
+  color:var(--txt); min-height:64px; background:var(--hit-soft);
+}
+.narration .idx{font-family:var(--mono); font-size:10.5px; color:var(--accent); margin-right:7px}
+.controls{display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:10px 16px; border-top:1px solid var(--line); background:var(--panel-2)}
+.btn{
+  font-family:var(--sans); font-size:12.5px; padding:5px 13px; border-radius:7px; cursor:pointer;
+  border:1px solid var(--line-2); background:var(--panel-3); color:var(--txt); transition:.16s;
+}
+.btn:hover{border-color:var(--accent); color:var(--accent)}
+.btn.primary{background:var(--hit); border-color:var(--accent); color:var(--accent)}
+.spacer{flex:1}
+.hint{font-size:11px; color:var(--dim-2)}
+/* 字段结构卡 */
+.struct{border:1px solid var(--line); border-radius:11px; background:var(--panel); margin:20px 0; overflow:hidden}
+.struct-h{display:flex; justify-content:space-between; gap:10px; padding:9px 16px; border-bottom:1px solid var(--line); background:var(--panel-2); font-size:11.5px; letter-spacing:.06em; color:var(--dim)}
+.struct-h b{color:var(--accent); font-family:var(--mono); font-size:12px}
+.sfield{display:grid; grid-template-columns:minmax(170px,220px) minmax(0,1fr); gap:14px; padding:13px 16px; border-bottom:1px solid var(--line)}
+.sfield:last-child{border-bottom:0}
+.sfield:hover{background:var(--hit-soft)}
+.sk{font-family:var(--mono); font-size:12.5px; color:var(--accent); word-break:break-all}
+.sv{font-size:13.5px; color:var(--dim)}
+.sv b{color:var(--txt); font-weight:600}
+.sv .arrow{color:var(--dim-2); margin:0 6px}
+/* 表格 */
+.tablewrap{overflow-x:auto; margin:20px 0; border:1px solid var(--line); border-radius:11px}
+table{border-collapse:collapse; width:100%; font-size:13.5px; min-width:560px}
+th,td{padding:10px 14px; text-align:left; border-bottom:1px solid var(--line); vertical-align:top}
+th{background:var(--panel-2); font-size:12px; color:var(--dim); font-weight:600; letter-spacing:.04em}
+td:first-child{color:var(--dim)}
+tbody tr:hover{background:var(--hit-soft)}
+tbody tr:last-child td{border-bottom:0}
+table td b{color:var(--txt); font-weight:600}
+.dimcell{color:var(--dim-2)}
+td.mono{font-family:var(--mono); font-size:12.5px; white-space:nowrap}
+/* 折叠卡 */
+.myth{border:1px solid var(--line); border-radius:11px; margin-bottom:9px; background:var(--panel); overflow:hidden}
+.myth summary{cursor:pointer; padding:12px 16px; font-size:14px; list-style:none; display:flex; gap:10px; align-items:flex-start}
+.myth summary::-webkit-details-marker{display:none}
+.myth summary .x{color:var(--red); font-weight:700; flex:none}
+.myth summary .arrow{margin-left:auto; color:var(--dim-2); transition:.2s; flex:none}
+.myth[open] summary .arrow{transform:rotate(90deg)}
+.myth .body{padding:12px 16px 14px 40px; color:var(--dim); font-size:14px; border-top:1px solid var(--line)}
+.myth .body p{margin:0 0 10px}
+.myth .fix{color:var(--green)}
+/* 悬念卡 */
+.cliff{
+  margin:34px 0 20px; border:1px solid var(--line-2); border-radius:12px;
+  background:linear-gradient(150deg,var(--hero-b),transparent 80%); padding:18px 20px;
+}
+.cliff .lbl{font-size:11px; letter-spacing:.12em; color:var(--violet); margin-bottom:6px}
+.cliff p{margin:0; color:var(--txt); font-size:14.5px}
+.cliff .q{color:var(--txt); font-weight:700}
+/* 三条约束 */
+.rules{display:grid; gap:10px; margin:18px 0 10px}
+.rule{display:grid; grid-template-columns:34px minmax(0,1fr); gap:13px; padding:13px 16px; border:1px solid var(--line); border-radius:10px; background:var(--panel)}
+.rule .rn{font-family:var(--mono); font-size:12px; color:var(--accent); border:1px solid var(--line-2); border-radius:6px; height:24px; display:grid; place-items:center}
+.rule .rt{font-size:14px; font-weight:600; color:var(--txt); margin-bottom:2px}
+.rule .rd{font-size:13px; color:var(--dim); line-height:1.65}
+.foot{
+  margin-top:44px; padding-top:20px; border-top:1px solid var(--line);
+  font-size:12.5px; color:var(--dim-2); display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap;
+}
+.foot a{color:var(--dim); text-decoration:none; border-bottom:1px solid var(--line-2)}
+.foot a:hover{color:var(--accent)}
+
+/* ---------- 书籍式目录 ---------- */
+.booktoc{margin:22px 0 8px; border-top:1px solid var(--line)}
+.booktoc .brow{display:grid; grid-template-columns:58px minmax(0,1fr); gap:16px; padding:15px 2px; border-bottom:1px solid var(--line); text-decoration:none; color:inherit; transition:.18s}
+.booktoc a.brow:hover{background:var(--hit-soft)}
+.booktoc .bno{font-family:var(--mono); font-size:11.5px; color:var(--dim-2); padding-top:3px; letter-spacing:.04em; white-space:nowrap}
+.booktoc .btt{font-size:15.5px; font-weight:600; color:var(--txt); line-height:1.5}
+.booktoc .bdd{font-size:13px; color:var(--dim); margin-top:3px; line-height:1.7}
+.booktoc .brow.cur .btt{color:var(--accent)}
+.booktoc .brow.cur .bno{color:var(--accent)}
+/* 图注 */
+.ptitle b{font-family:var(--mono); font-size:10.5px; letter-spacing:.06em; color:var(--dim-2); margin-right:9px; font-weight:400}
+
+/* ---------- 窄屏：抽屉 ---------- */
+@media (max-width:999px){
+  .shell{grid-template-columns:minmax(0,1fr)}
+  #navToggle{display:grid}
+  .side{
+    position:fixed; top:54px; left:0; bottom:0; width:min(300px,84vw); height:auto;
+    z-index:45; border-right:1px solid var(--line); border-bottom:0;
+    background:var(--panel); box-shadow:var(--shadow);
+    transform:translateX(-102%); transition:transform .26s cubic-bezier(.3,.7,.2,1);
+    padding:20px 16px 40px;
+  }
+  .side.open{transform:none}
+  main{padding:26px 18px 70px; max-width:100%}
+  h1{font-size:23px}
+  .sub{font-size:13.5px; margin-bottom:26px}
+  .pbody{grid-template-columns:minmax(0,1fr)}
+  .pcode{border-right:0; border-bottom:1px solid var(--line)}
+  .code{font-size:12.5px}
+  table{font-size:12.5px; min-width:480px}
+  .myth .body{padding:12px 14px 14px 16px}
+  .toc a, .toc div{padding:10px 8px; font-size:13.5px}
+}
+@media (max-width:560px){
+  .tb-title{font-size:11.5px}
+  .tb-sub{display:none}
+  h1{font-size:21px}
+  .sfield{grid-template-columns:minmax(0,1fr); gap:4px}
+  .srow{grid-template-columns:minmax(0,1fr); gap:5px}
+}
+
+/* 生命周期表：阶段列不折行 */
+table.lifecycle th:first-child,
+table.lifecycle td:first-child{width:96px;white-space:nowrap}
+table.lifecycle td:nth-child(2){width:34%}
+
+/* 三层演示：代码 / 调用栈 / 上下文 */
+.pbody.life{grid-template-columns:minmax(0,1.45fr) minmax(0,.62fr) minmax(0,1fr)}
+.pbody.life:has(.chainwrap){grid-template-columns:minmax(0,1.3fr) minmax(0,.55fr) minmax(0,.95fr) minmax(0,1.05fr)}
+.pbody.life .code{font-size:12px}
+.pbody.life:has(.chainwrap) .code{font-size:11px}
+.pbody.life .pcode{overflow-x:auto}
+.pbody.life > div:nth-child(2){border-right:1px solid var(--line)}
+.pbody.life:has(.chainwrap) > div:nth-child(3){border-right:1px solid var(--line)}
+.ctxwrap{padding:12px 14px 14px}
+.chainwrap{padding:12px 14px 14px}
+.clayer.fnobj{border-left-color:var(--amber)}
+.cfield{display:grid; grid-template-columns:118px minmax(0,1fr); gap:8px; align-items:baseline;
+        padding:5px 0; border-bottom:1px solid var(--line); font-size:12px}
+.cfield.hot{background:var(--hit); border-radius:6px; margin:0 -6px; padding:5px 6px; border-bottom-color:transparent}
+.cfield .k{font-family:var(--mono); font-size:9.5px; word-break:break-word; line-height:1.4; color:var(--dim-2); letter-spacing:.02em}
+.cfield .v{color:var(--txt); line-height:1.55; word-break:break-word}
+.csub{margin:12px 0 6px; font-size:10.5px; color:var(--dim-2); letter-spacing:.08em}
+.brow{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+      grid-template-areas:"rec rec" "name tag"; gap:2px 10px; align-items:baseline;
+      font-family:var(--mono); font-size:11.5px; padding:6px 0; border-bottom:1px solid var(--line)}
+.brow .brec{grid-area:rec; color:var(--dim-2); font-size:10.5px}
+.brow .bn{grid-area:name; color:var(--txt); justify-self:start; text-align:left}
+.brow .bs{grid-area:tag; justify-self:start}
+@media (max-width:1280px){
+  .cfield{grid-template-columns:minmax(0,1fr); gap:2px}
+  .brow{grid-template-columns:minmax(0,1fr) auto; gap:3px 10px}
+  .brow .sstate{font-size:10px; padding:1px 5px}
+}
+.chainboard{gap:6px}
+@media (max-width:1000px){
+  .pbody.life, .pbody.life:has(.chainwrap){grid-template-columns:minmax(0,1fr)}
+  .pbody.life > div:nth-child(2), .pbody.life:has(.chainwrap) > div:nth-child(3){border-right:0; border-bottom:1px solid var(--line)}
+}
+
+.btn[disabled]{opacity:.38; cursor:default}
+
+/* 单步过渡：淡入 + 缓动，配合手动步进 */
+.frame, .clayer, .cfield, .brow{transition:background .24s ease, border-color .24s ease, transform .24s ease}
+.frame.new, .clayer.new, .cfield.chg, .brow.chg, .clayer.chg, .fdet.chg, .fret.chg, .topflag{
+  animation:stepIn .34s cubic-bezier(.2,.8,.2,1) both
+}
+@keyframes stepIn{
+  from{opacity:0; transform:translateY(-6px)}
+  to{opacity:1; transform:none}
+}
+@keyframes narrIn{
+  from{opacity:0; transform:translateY(3px)}
+  to{opacity:1; transform:none}
+}
+.narration.swap{animation:narrIn .26s ease both}
+.btn{transition:opacity .2s ease, background .2s ease, border-color .2s ease, color .2s ease}
+@media (prefers-reduced-motion: reduce){
+  .frame.new, .clayer.new, .cfield.chg, .brow.chg, .clayer.chg, .narration.swap{animation:none}
+  .ln::before, .frame, .clayer, .cfield, .brow{transition:none}
+}
+
+/* 原型链：正在检查的那一层 */
+.clayer.cur{border-color:var(--amber); background:var(--hit-soft)}
+.cnote{margin-top:10px; font-size:12px; color:var(--dim); line-height:1.6}
+
+/* 播放器工具条：步进按钮固定在标题行最右 */
+.ptools{display:flex; align-items:center; gap:6px; flex:none}
+.ptools .js-label{font-family:var(--mono); font-size:10.5px; color:var(--accent); margin-right:4px; letter-spacing:0}
+.btn.sm{font-size:11.5px; padding:3px 9px; border-radius:6px; letter-spacing:0}
+.ptitle > span:first-child{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+@media (max-width:640px){
+  .ptools .js-label{display:none}
+  .btn.sm{padding:3px 7px; font-size:11px}
+}
+
+/* ---------- 对象图（节点 + 引用边） ---------- */
+.pbody.two{grid-template-columns:minmax(0,1fr)}
+.pbody.two .pcode{border-right:0; border-bottom:1px solid var(--line)}
+.frames{margin:14px 0; padding:0; list-style:none; display:flex; flex-direction:column; gap:10px}
+.rules{margin:14px 0; padding-left:22px; font-size:14px; line-height:1.75}
+.rules li{padding-left:4px; margin-bottom:8px}
+.rules li::marker{color:var(--accent); font-family:var(--mono)}
+.frames li{position:relative; padding-left:18px; font-size:14px; line-height:1.75}
+.frames li::before{content:""; position:absolute; left:2px; top:.6em; width:6px; height:6px; border-radius:2px; background:var(--accent)}
+.graphwrap{padding:14px 12px 16px; border:1px solid var(--line); border-radius:10px;
+  background:var(--panel)}
+.board.graph{border:1px solid var(--line); border-radius:10px; background:var(--panel); padding:10px}
+.gsvg{width:100%; height:auto; display:block}
+.gnode rect{fill:var(--panel-2); stroke:var(--line-2); stroke-width:1; transition:stroke .3s, fill .3s}
+.gnode.k-ctx rect{stroke:var(--accent)}
+.gnode.k-rec rect{stroke:var(--violet)}
+.gnode.k-obj rect{stroke:var(--green)}
+.gnode.k-fn rect{stroke:var(--amber)}
+.gnode .gtitle{font-size:12.5px; font-weight:600; fill:var(--txt); font-family:var(--sans)}
+.gnode .gline{font-size:11px; fill:var(--dim); font-family:var(--mono)}
+.gnode .gkind{font-size:9px; fill:var(--dim-2); font-family:var(--sans); letter-spacing:.08em}
+.gnode.k-ctx .gkind{fill:var(--accent)}
+.gnode.k-rec .gkind{fill:var(--violet)}
+.gnode.k-obj .gkind{fill:var(--green)}
+.gnode.k-fn  .gkind{fill:var(--amber)}
+.gnode .gline.hot{fill:var(--accent)}
+.gnode.hot rect{stroke-width:2; fill:var(--panel-3)}
+.gnode.dim{opacity:.3}
+.gnode.new{animation:nodeIn .34s ease}
+.gedge path{fill:none; stroke:var(--line-2); stroke-width:1.6}
+.gedge .ah{fill:var(--line-2)}
+.gedge .gelabel{font-size:9.5px; fill:var(--dim); font-family:var(--mono);
+  paint-order:stroke; stroke:var(--panel); stroke-width:3.5px; stroke-linejoin:round; letter-spacing:.02em}
+.gedge.hot path{stroke:var(--accent); stroke-width:2.2}
+.gedge.hot .ah{fill:var(--accent)}
+.gedge.hot .gelabel{fill:var(--accent)}
+.gedge.dim{opacity:.26}
+.gedge.new{animation:nodeIn .4s ease}
+@keyframes nodeIn{from{opacity:0}to{opacity:1}}
+@media (max-width:1000px){
+  .pbody.two{grid-template-columns:minmax(0,1fr)}
+  }
+</style>
+</head>
+<body id="top">
+<header class="topbar">
+  <button class="icon-btn" id="navToggle" aria-label="展开目录" aria-expanded="false">☰</button>
+  <div class="tb-title"><b>JAVASCRIPT 基础原理</b><span class="tb-sub"> · 第 6 章 原型链</span></div>
+  <div class="tb-spacer"></div>
+  <button class="icon-btn" id="themeToggle" aria-label="切换主题" title="切换主题">☀</button>
+</header>
+<div class="scrim" id="scrim"></div>
+<div class="shell">
+  <aside class="side" id="side">
+    <div class="brand">JAVASCRIPT 基础原理</div>
+    <div class="brand-t">第 6 章 · <span>原型链</span></div>
+    <div class="toc-label">目录</div>
+    <nav class="toc">
+      <a href="index.html"><span class="toc-n">序</span>前言</a>
+      <a href="%E7%AC%AC%E4%B8%80%E7%AB%A0%20%E6%89%A7%E8%A1%8C%E4%B8%8A%E4%B8%8B%E6%96%87.html"><span class="toc-n">1</span>执行上下文</a>
+      <a href="%E7%AC%AC%E4%BA%8C%E7%AB%A0%20%E7%8E%AF%E5%A2%83%E4%B8%BA%E4%BD%95%E6%90%AC%E5%8E%BB%E5%A0%86.html"><span class="toc-n">2</span>环境为何搬去堆</a>
+      <a href="%E7%AC%AC%E4%B8%89%E7%AB%A0%20%E9%97%AD%E5%8C%85.html"><span class="toc-n">3</span>闭包</a>
+      <a href="%E7%AC%AC%E5%9B%9B%E7%AB%A0%20%E5%9E%83%E5%9C%BE%E5%9B%9E%E6%94%B6.html"><span class="toc-n">4</span>垃圾回收</a>
+      <a href="%E7%AC%AC%E4%BA%94%E7%AB%A0%20%E4%BA%8B%E4%BB%B6%E5%BE%AA%E7%8E%AF.html"><span class="toc-n">5</span>事件循环</a>
+      <a class="cur" href="#top"><span class="toc-n">6</span>原型链</a>
+    <div class="toc-sub">
+      <a href="#s61">6.1 一段程序，两套结构</a>
+      <a href="#s62">6.2 每个对象都带一条 [[Prototype]]</a>
+      <a href="#s63">6.3 函数一出生就带着 prototype</a>
+      <a href="#s64">6.4 new 做的三件事</a>
+      <a href="#s65">6.5 属性是沿链找到的</a>
+      <a href="#s66">6.6 找不到时走到 null 才停</a>
+      <a href="#s67">6.7 四种改动，改的不是同一处</a>
+      <a href="#s68">6.8 一条链走完全程</a>
+      <a href="#s69">6.9 术语表</a>
+    </div>
+      <a href="%E7%AC%AC%E4%B8%83%E7%AB%A0%20%E9%97%AD%E7%8E%AF%EF%BC%9A%E7%BB%8F%E5%85%B8%E9%A2%98%E5%AE%9A%E4%BD%8D.html"><span class="toc-n">7</span>闭环：经典题定位</a>
+    </nav>
+
+  </aside>
+  <main>
+<h1>第 6 章 原型链</h1>
+<p class="sub">
+  构造函数把两个属性挂在原型上，<code class="inl">new</code> 建出实例后从实例读四次。四次读取分别停在哪一个对象、为什么最后一层之后一定停住，是本章的问题。
+</p>
+
+<h2 id="s61">6.1 一段程序，两套结构</h2>
+<div class="codeblock">
+  <div class="codebar"><span class="dot"></span><span>chapter-6.js</span></div>
+  <div class="code js-static" data-src='function Cart(items) {
+  this.items = items;
+}
+Cart.prototype.total = function () {
+  return this.items.reduce((a, n) => a + n, 0);
+};
+Cart.prototype.kind = "cart";
+const c = new Cart([10, 20]);
+c.total();
+c.kind;
+c.toString();
+c.color;'></div>
+</div>
+
+<p>
+  四条结果依次是 <code class="inl">30</code>、<code class="inl">"cart"</code>、<code class="inl">"[object Object]"</code>、<code class="inl">undefined</code>。
+  <code class="inl">c</code> 自己身上只有 <code class="inl">items</code> 一个属性，可前三条都能读到值，最后一条读不到。
+</p>
+
+<h3>两条链，回答两个不同的问题</h3>
+<p>
+  第 1 章讲的是标识符解析：求值时沿环境记录的 <code class="inl">[[OuterEnv]]</code> 逐层外查，直到 <code class="inl">[[OuterEnv]]</code> 为 <code class="inl">null</code>。
+  这一章讲的是另一件事：写下 <code class="inl">c.total</code>，成员名怎么被找到。
+  两条链各有各的指针，各有各的尽头，解决的问题也不同。
+</p>
+
+<div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>维度</th><th>环境链</th><th>原型链</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>回答什么</td><td>这个标识符指哪条环境记录上的绑定</td><td>这个属性在本对象上找不到时，去哪个对象找</td></tr>
+      <tr><td>链上的指针</td><td><code class="inl">[[OuterEnv]]</code></td><td><code class="inl">[[Prototype]]</code></td></tr>
+      <tr><td>谁具备</td><td>每个环境记录</td><td>每个对象</td></tr>
+      <tr><td>尽头</td><td><code class="inl">null</code>（全局记录的 <code class="inl">[[OuterEnv]]</code>）</td><td><code class="inl">null</code></td></tr>
+      <tr><td>什么时候走这条链</td><td>求值一个标识符</td><td>读、写属性，<code class="inl">in</code>，<code class="inl">for-in</code></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>
+  对象所处的环境记录与对象自身的原型链相互独立：环境记录决定标识符能否解析到该对象，原型链决定该对象的属性从何而来。
+</p>
+
+<h2 id="s62">6.2 每个对象都带一条 [[Prototype]]</h2>
+<p>
+  每个对象内部都有一个槽，叫 <span class="term">内部槽<span class="en">（internal slot）</span></span>，名字是 <code class="inl">[[Prototype]]</code>，值是另一个对象或者 <code class="inl">null</code>。
+  内部槽不是属性：它不出现在键列表里，不能枚举，也没有一种语法能直接写 <code class="inl">a.[[Prototype]]</code>。
+</p>
+<p>
+  读写它需借助专门的方法：
+</p>
+
+<div class="codeblock">
+  <div class="codebar"><span class="dot"></span><span>proto.js</span></div>
+  <div class="code js-static" data-src='const a = {};
+Object.getPrototypeOf(a) === Object.prototype;   // true
+Object.getPrototypeOf(Object.prototype);         // null
+Object.create(a);                                // 新对象的 [[Prototype]] 就是 a'></div>
+</div>
+
+<p>
+  第 1 行：对象字面量的 <code class="inl">[[Prototype]]</code> 指向 <code class="inl">Object.prototype</code>。
+  第 2 行：链的终点是 <code class="inl">null</code>——<code class="inl">Object.prototype</code> 自己的 <code class="inl">[[Prototype]]</code> 为 <code class="inl">null</code>。
+  第 3 行：<code class="inl">Object.create</code> 以参数为新对象的 <code class="inl">[[Prototype]]</code>。
+</p>
+<p>
+  从任意一个对象出发，沿着 <code class="inl">[[Prototype]]</code> 一直往上走，走过的这一串对象叫 <span class="term">原型链<span class="en">（prototype chain）</span></span>。
+  它一定是有尽头的，尽头是 <code class="inl">null</code>，所以沿链查找的过程一定会停。
+</p>
+<p>
+  大多数浏览器控制台能写 <code class="inl">a.__proto__</code> 并读到同一个值，但它读的不是内部槽本身，而是 <code class="inl">Object.prototype</code> 上的一个访问器属性（见 6.7）。
+</p>
+
+<h2 id="s63">6.3 函数一出生就带着 prototype</h2>
+<p>
+  函数对象和别的对象一样，也有自己的 <code class="inl">[[Prototype]]</code>。可是它比普通对象多出一个属性：<code class="inl">prototype</code>。
+</p>
+<p>
+  普通函数创建时，规范同时新建一个对象，挂在函数的 <code class="inl">prototype</code> 属性上。这个属性是普通的可写数据属性，值是对象；新对象的 <code class="inl">[[Prototype]]</code> 指向 <code class="inl">Object.prototype</code>，并且自带一个 <code class="inl">constructor</code> 属性指回这个函数。
+  这个被建出来的对象叫<span class="term">原型对象<span class="en">（prototype object）</span></span>。
+</p>
+
+<p>
+  在控制台展开 <code class="inl">Cart.prototype</code>，初始只有两项：<code class="inl">constructor</code> 指回 <code class="inl">Cart</code>，<code class="inl">[[Prototype]]</code> 指向 <code class="inl">Object.prototype</code>。
+</p>
+
+<div class="codeblock">
+  <div class="codebar"><span class="dot"></span><span>console</span></div>
+  <pre class="objtree">Cart.prototype
+{
+  constructor: ƒ Cart(items)
+  [[Prototype]]: Object
+}</pre>
+</div>
+
+<div class="codeblock">
+  <div class="codebar"><span class="dot"></span><span>check.js</span></div>
+  <div class="code js-static" data-src='Cart.prototype.constructor === Cart;              // true
+Object.getPrototypeOf(Cart) === Function.prototype;  // true，函数本身也在一条链上
+Object.getPrototypeOf(Cart.prototype) === Object.prototype;  // true'></div>
+</div>
+
+<p>
+  三个写法指向三个不同的对象：
+</p>
+
+<div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>写法</th><th>是什么</th><th>在本章程序里的值</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code class="inl">Cart.prototype</code></td><td>函数对象上的一个自有属性，值为对象</td><td>那个装着 <code class="inl">total</code>、<code class="inl">kind</code> 的原型对象</td></tr>
+      <tr><td><code class="inl">Cart.[[Prototype]]</code></td><td>函数对象自己的内部槽</td><td><code class="inl">Function.prototype</code></td></tr>
+      <tr><td><code class="inl">c.[[Prototype]]</code></td><td>实例的内部槽</td><td><code class="inl">Cart.prototype</code></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>
+  <code class="inl">Cart.prototype</code> 是供 <code class="inl">new</code> 读取的原型对象，<code class="inl">c.[[Prototype]]</code> 是实例实际接上的对象，两者在 <code class="inl">new</code> 时一致。
+  <code class="inl">Cart.[[Prototype]]</code> 说明函数自身也在一条链上：它能调用 <code class="inl">call</code>、<code class="inl">apply</code>、<code class="inl">bind</code>，因为它们定义在 <code class="inl">Function.prototype</code> 上。
+</p>
+<p>
+  三帧展示原型对象的建立：初始只有 <code class="inl">constructor</code>，两次赋值后 <code class="inl">total</code> 与 <code class="inl">kind</code> 成为自有属性。
+</p>
+
+<div class="player" data-player="proto" data-range="1-3">
+  <div class="ptitle">
+    <span><b>图 6-1</b>函数诞生时带出的原型对象</span>
+    <span class="ptools"><span class="js-label">—</span><button class="btn sm js-prv">← 上一步</button><button class="btn sm js-step">下一步 →</button></span>
+  </div>
+  <div class="pbody life">
+    <div class="pcode"><div class="code js-code"></div></div>
+    <div class="boardwrap">
+      <div class="boardhead"><span>原型链</span><span>由内向外</span></div>
+      <div class="board chainboard js-board"></div>
+    </div>
+    <div class="ctxwrap">
+      <div class="boardhead"><span>这次访问</span><span>阶段 <b class="js-stage">—</b></span></div>
+      <div class="js-ctx"></div>
+    </div>
+  </div>
+  <div class="narration js-narr"><span class="idx">·</span></div>
+</div>
+
+<h2 id="s64">6.4 new 做的三件事</h2>
+<p>
+  <code class="inl">new Cart([10, 20])</code> 不是“调用一个函数”那么简单。规范把它拆成三步，顺序固定：
+</p>
+
+<div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>顺序</th><th>做什么</th><th>读写的是哪一处</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>第一步</td><td>读构造函数的 <code class="inl">prototype</code> 属性，拿到一个值；这个值不是对象时，改用 <code class="inl">Object.prototype</code></td><td><code class="inl">Cart.prototype</code>，读</td></tr>
+      <tr><td>第二步</td><td>建一个空对象，把它的 <code class="inl">[[Prototype]]</code> 设成第一步拿到的值</td><td>新对象的内部槽，写</td></tr>
+      <tr><td>第三步</td><td>以这个新对象为 <code class="inl">this</code>，执行构造函数体</td><td>函数体里的 <code class="inl">this</code>，读</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>
+  执行完还有一条收尾规则：函数体若返回一个对象，<code class="inl">new</code> 就用这个返回值；返回原始值或什么都不返回，就用第二步建的那个对象。
+  本章的构造函数没有 <code class="inl">return</code>，所以交回的就是新对象。
+</p>
+<p>
+  五帧对应三步与收尾：读 <code class="inl">Cart.prototype</code>、建对象并接链、执行函数体把 <code class="inl">items</code> 写到对象自身、把对象交给 <code class="inl">c</code>。
+</p>
+
+<div class="player" data-player="proto" data-range="4-8">
+  <div class="ptitle">
+    <span><b>图 6-2</b>new 的三步与收尾</span>
+    <span class="ptools"><span class="js-label">—</span><button class="btn sm js-prv">← 上一步</button><button class="btn sm js-step">下一步 →</button></span>
+  </div>
+  <div class="pbody life">
+    <div class="pcode"><div class="code js-code"></div></div>
+    <div class="boardwrap">
+      <div class="boardhead"><span>原型链</span><span>由内向外</span></div>
+      <div class="board chainboard js-board"></div>
+    </div>
+    <div class="ctxwrap">
+      <div class="boardhead"><span>这次访问</span><span>阶段 <b class="js-stage">—</b></span></div>
+      <div class="js-ctx"></div>
+    </div>
+  </div>
+  <div class="narration js-narr"><span class="idx">·</span></div>
+</div>
+
+<h2 id="s65">6.5 属性是沿链找到的</h2>
+<p>
+  读属性时，引擎每一步只判断一件事：<b>当前层有没有该自有属性</b>。
+  有就停下取值，没有就把当前对象换成它的 <code class="inl">[[Prototype]]</code>，再问一次。
+  这个内部方法叫 <code class="inl">[[Get]]</code>，它接受的参数是属性名和接收者，走链是它的实现细节。
+</p>
+<p>
+  自己身上有的属性叫 <span class="term">自有属性<span class="en">（own property）</span></span>；从链上读到的属性不属于自己。
+  一个对象自己写了同名属性时，原型上的那个就被挡住了，这个现象叫<span class="term">遮蔽<span class="en">（shadowing）</span></span>。
+</p>
+<p>
+  四帧对应 <code class="inl">c.total</code> 的读取与调用：<code class="inl">c</code> 自身未命中，上溯一层在 <code class="inl">Cart.prototype</code> 命中；取出函数调用后，函数体读 <code class="inl">this.items</code> 在 <code class="inl">c</code> 自身命中。
+</p>
+
+<div class="player" data-player="proto" data-range="9-12">
+  <div class="ptitle">
+    <span><b>图 6-3</b>一次方法调用里的两次查找</span>
+    <span class="ptools"><span class="js-label">—</span><button class="btn sm js-prv">← 上一步</button><button class="btn sm js-step">下一步 →</button></span>
+  </div>
+  <div class="pbody life">
+    <div class="pcode"><div class="code js-code"></div></div>
+    <div class="boardwrap">
+      <div class="boardhead"><span>原型链</span><span>由内向外</span></div>
+      <div class="board chainboard js-board"></div>
+    </div>
+    <div class="ctxwrap">
+      <div class="boardhead"><span>这次访问</span><span>阶段 <b class="js-stage">—</b></span></div>
+      <div class="js-ctx"></div>
+    </div>
+  </div>
+  <div class="narration js-narr"><span class="idx">·</span></div>
+</div>
+
+<h3>写入的规则和读取不一样</h3>
+<p>
+  <code class="inl">c.total = 1</code> 不会改掉原型上的 <code class="inl">total</code>。写入走内部方法 <code class="inl">[[Set]]</code>：当链上命中的是<b>可写数据属性</b>时，它不修改那一层，而是在<b>接收者自身</b>新建一个属性，值为赋入的值。
+  于是原型上的方法还在，只是从 <code class="inl">c</code> 这个对象出发再也读不到了——被遮蔽了。
+</p>
+<p>
+  例外：链上那一层为无 setter 的访问器属性时，赋值不会新建属性，严格模式抛 <code class="inl">TypeError</code>，非严格模式静默失败。
+</p>
+<p>
+  <code class="inl">in</code> 用的是 <code class="inl">[[HasProperty]]</code>，它会走完整条链，所以 <code class="inl">"total" in c</code> 是 <code class="inl">true</code>。
+  只查自有属性用 <code class="inl">Object.hasOwn(c, "total")</code>，结果是 <code class="inl">false</code>。
+</p>
+
+<h2 id="s66">6.6 找不到时走到 null 才停</h2>
+<p>
+  读取不存在的属性时，链仍逐层上溯。<code class="inl">c.color</code> 依次问过 <code class="inl">c</code>、<code class="inl">Cart.prototype</code>、<code class="inl">Object.prototype</code>，三次都没有；再往上，拿到的值是 <code class="inl">null</code>。
+  查找就停在这里，返回 <code class="inl">undefined</code>。
+</p>
+<p>
+  所以“原型链到 <code class="inl">Object.prototype</code> 就结束了”这句话不准确。<code class="inl">Object.prototype</code> 只是倒数第二层，真正结束查找的是它后面那个 <code class="inl">null</code>。
+  该差别不影响多数取值结果，但决定查找终止条件的表述：<code class="inl">c.toString</code> 在第三层命中，<code class="inl">c.color</code> 走到 <code class="inl">null</code> 才终止。
+</p>
+<p>
+  三帧对应三次连续未命中：每上溯一层，链上多一个未命中标记，最后停在 <code class="inl">null</code>，返回 <code class="inl">undefined</code>。
+</p>
+
+<div class="player" data-player="proto" data-range="13-15">
+  <div class="ptitle">
+    <span><b>图 6-4</b>三次未命中，终点是 null</span>
+    <span class="ptools"><span class="js-label">—</span><button class="btn sm js-prv">← 上一步</button><button class="btn sm js-step">下一步 →</button></span>
+  </div>
+  <div class="pbody life">
+    <div class="pcode"><div class="code js-code"></div></div>
+    <div class="boardwrap">
+      <div class="boardhead"><span>原型链</span><span>由内向外</span></div>
+      <div class="board chainboard js-board"></div>
+    </div>
+    <div class="ctxwrap">
+      <div class="boardhead"><span>这次访问</span><span>阶段 <b class="js-stage">—</b></span></div>
+      <div class="js-ctx"></div>
+    </div>
+  </div>
+  <div class="narration js-narr"><span class="idx">·</span></div>
+</div>
+
+<p>
+  实现层另有一项代价：链越长，未命中的读越贵，因为每层都要判断一次。引擎会缓存某个访问点的链形状、下次直接跳到结果，这层缓存叫内联缓存。
+  原型一旦被改，缓存作废、需重新验证，因此运行期改原型有代价。
+</p>
+
+<h2 id="s67">6.7 四种改动，改的不是同一处</h2>
+<p>
+  “改原型”在实际使用中指四种不同操作，作用对象与可见范围各不相同：
+</p>
+
+<div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>动作</th><th>改的是什么</th><th>谁看得见</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code class="inl">Cart.prototype.total = fn</code></td><td>原型对象自身的一个属性</td><td>所有实例立刻可见，因为它们共用这个原型对象</td></tr>
+      <tr><td><code class="inl">Cart.prototype = {…}</code></td><td><code class="inl">Cart</code> 的 <code class="inl">prototype</code> 属性换了一个对象</td><td>只影响此后 <code class="inl">new</code> 出来的实例；已有实例的 <code class="inl">[[Prototype]]</code> 还指着旧对象</td></tr>
+      <tr><td><code class="inl">Object.setPrototypeOf(c, other)</code></td><td><code class="inl">c</code> 自己的 <code class="inl">[[Prototype]]</code></td><td>只影响 <code class="inl">c</code> 一个对象</td></tr>
+      <tr><td><code class="inl">class B extends A</code></td><td>两条链同时接上</td><td>实例继承 A 的原型方法，B 本身继承 A 的静态成员</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>
+  实例接上原型在 <code class="inl">new</code> 时完成；此后替换 <code class="inl">Cart.prototype</code> 只改变属性指向，已建实例的 <code class="inl">[[Prototype]]</code> 不变。
+</p>
+<p>
+  <b>类继承同时接两条链：把 <code class="inl">B.prototype</code> 的 <code class="inl">[[Prototype]]</code> 接到 <code class="inl">A.prototype</code>，实例方法因此可继承；把 <code class="inl">B</code> 自己的 <code class="inl">[[Prototype]]</code> 接到 <code class="inl">A</code>，静态成员因此也可继承。前者是原型链，后者是构造函数之间的一条链，两条都接上，才叫完整的继承。</b>
+</p>
+<p>
+  至于 <code class="inl">__proto__</code>：它是 <code class="inl">Object.prototype</code> 上的一个访问器属性，getter 读当前对象的 <code class="inl">[[Prototype]]</code>，setter 改写它。
+  它属于附录 B 的规范性可选内容，为兼容早期网页而保留，新代码里用 <code class="inl">Object.getPrototypeOf</code>、<code class="inl">Object.setPrototypeOf</code>、<code class="inl">Object.create</code> 更清楚。
+  <code class="inl">obj.__proto__</code> 是属性访问，走 6.5 节的查找规则；<code class="inl">[[Prototype]]</code> 是内部槽，二者不是同一事物。
+</p>
+<p>
+  改原型在运行期有代价。引擎为属性访问建立的内联缓存会记住某条链的形状，<code class="inl">Object.setPrototypeOf</code> 改动了形状，已经优化过的访问点就得重新验证。
+  实现层的建议：原型在对象创建时确定，运行期不再修改。
+</p>
+
+<h2 id="s68">6.8 一条链走完全程</h2>
+<p>
+  十六帧覆盖整段程序：函数对象诞生、原型挂两个属性、<code class="inl">new</code> 建实例并接链、四次读取分别停在第二层、第二层、第三层与链尽头。
+</p>
+
+<div class="player" data-player="proto">
+  <div class="ptitle">
+    <span><b>图 6-5</b>从函数诞生到脚本结束</span>
+    <span class="ptools"><span class="js-label">—</span><button class="btn sm js-prv">← 上一步</button><button class="btn sm js-step">下一步 →</button></span>
+  </div>
+  <div class="pbody life">
+    <div class="pcode"><div class="code js-code"></div></div>
+    <div class="boardwrap">
+      <div class="boardhead"><span>原型链</span><span>由内向外</span></div>
+      <div class="board chainboard js-board"></div>
+    </div>
+    <div class="ctxwrap">
+      <div class="boardhead"><span>这次访问</span><span>阶段 <b class="js-stage">—</b></span></div>
+      <div class="js-ctx"></div>
+    </div>
+  </div>
+  <div class="narration js-narr"><span class="idx">·</span></div>
+</div>
+
+<h2 id="s69">6.9 术语表</h2>
+<div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>术语</th><th>英文</th><th>层</th><th>一句话定义</th><th>节</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code class="inl">[[Prototype]]</code></td><td class="dimcell">[[Prototype]]</td><td class="dimcell">规范层</td><td>每个对象上的内部槽，值是另一个对象或 <code class="inl">null</code></td><td class="dimcell">6.2</td></tr>
+      <tr><td>内部槽</td><td class="dimcell">internal slot</td><td class="dimcell">规范层</td><td>对象内部不被枚举、不能被属性语法直接读写的字段</td><td class="dimcell">6.2</td></tr>
+      <tr><td>原型链</td><td class="dimcell">prototype chain</td><td class="dimcell">约定名</td><td>从对象沿 <code class="inl">[[Prototype]]</code> 走到 <code class="inl">null</code> 的那一串对象</td><td class="dimcell">6.2</td></tr>
+      <tr><td>原型对象</td><td class="dimcell">prototype object</td><td class="dimcell">规范层</td><td>普通函数创建时为 <code class="inl">prototype</code> 属性新建的那个对象</td><td class="dimcell">6.3</td></tr>
+      <tr><td>constructor</td><td class="dimcell">constructor</td><td class="dimcell">规范层</td><td>原型对象上指回构造函数的自有属性</td><td class="dimcell">6.3</td></tr>
+      <tr><td>自有属性</td><td class="dimcell">own property</td><td class="dimcell">规范层</td><td>直接挂在某个对象上、不从链上继承来的属性</td><td class="dimcell">6.5</td></tr>
+      <tr><td><code class="inl">[[Get]]</code></td><td class="dimcell">[[Get]]</td><td class="dimcell">规范层</td><td>读属性的内部方法：先自身，没有就换 <code class="inl">[[Prototype]]</code></td><td class="dimcell">6.5</td></tr>
+      <tr><td>遮蔽</td><td class="dimcell">shadowing</td><td class="dimcell">约定名</td><td>对象自身的同名属性挡住了链上那一层</td><td class="dimcell">6.5</td></tr>
+      <tr><td><code class="inl">[[Set]]</code></td><td class="dimcell">[[Set]]</td><td class="dimcell">规范层</td><td>写属性的内部方法：链上为可写数据属性时，在接收者自身建属性</td><td class="dimcell">6.5</td></tr>
+      <tr><td><code class="inl">[[HasProperty]]</code></td><td class="dimcell">[[HasProperty]]</td><td class="dimcell">规范层</td><td><code class="inl">in</code> 用的内部方法，查完整条链</td><td class="dimcell">6.5</td></tr>
+      <tr><td>内联缓存</td><td class="dimcell">inline cache</td><td class="dimcell">实现层</td><td>引擎记住某个属性访问所在链的形状，省掉逐层查找</td><td class="dimcell">6.6</td></tr>
+      <tr><td><code class="inl">Object.create</code></td><td class="dimcell">Object.create</td><td class="dimcell">规范层</td><td>以参数为 <code class="inl">[[Prototype]]</code> 建一个新对象</td><td class="dimcell">6.2</td></tr>
+      <tr><td><code class="inl">Object.setPrototypeOf</code></td><td class="dimcell">Object.setPrototypeOf</td><td class="dimcell">规范层</td><td>改写一个对象的 <code class="inl">[[Prototype]]</code>，运行期改形状，代价高</td><td class="dimcell">6.7</td></tr>
+      <tr><td><code class="inl">__proto__</code></td><td class="dimcell">__proto__</td><td class="dimcell">规范层（附录 B）</td><td><code class="inl">Object.prototype</code> 上读写 <code class="inl">[[Prototype]]</code> 的访问器，不是内部槽本身</td><td class="dimcell">6.2</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="cliff">
+  <div class="lbl">下一章</div>
+  <p>
+    实际题目往往同时涉及环境记录、闭包、回收与原型：一个 <code class="inl">this</code> 指错、一个输出顺序不对、一个属性读成 <code class="inl">undefined</code>，可能落在不同环节。<br><br>
+    <span class="q">拿到一道题，怎么判断它落在哪一环？</span>
+  </p>
+</div>
+
+<div class="foot">
+  <span>JAVASCRIPT 基础原理 · 第 6 章 原型链</span>
+  <span><a href="index.html">← 目录</a> · 下一章：闭环经典题定位</span>
+</div>
+
+<script>
+window.PLAYER_CFG = window.PLAYER_CFG || {};
+(function(){
+  function L(name, detail, state){
+    return { name: name, detail: detail, state: state || "" };
+  }
+  function CP(st, d){ return L("Cart.prototype", d || "total、kind、constructor", st); }
+  function OP(st){ return L("Object.prototype", "toString、hasOwnProperty、valueOf", st); }
+  function C(st, d){ return L("c", d || "items: [10, 20]", st); }
+  function FP(st){ return L("Function.prototype", "call、apply、bind", st); }
+  var NUL = L("null", "链在这里结束");
+
+  function ch(){ return Array.prototype.slice.call(arguments); }
+
+  PLAYER_CFG["proto"] = {
+    board: "chain",
+    source: [
+      "function Cart(items) {",
+      "  this.items = items;",
+      "}",
+      "Cart.prototype.total = function () {",
+      "  return this.items.reduce((a, n) => a + n, 0);",
+      "};",
+      'Cart.prototype.kind = "cart";',
+      "const c = new Cart([10, 20]);",
+      "c.total();",
+      "c.kind;",
+      "c.toString();",
+      "c.color;"
+    ],
+    steps: [
+      { line: 1, stage: "声明实例化",
+        items: ch(CP("", "constructor → Cart（还没有 total）"), OP(""), NUL),
+        o: { rows: [
+          ["正在看的对象", "Cart.prototype"],
+          ["它是怎么来的", "函数对象 Cart 创建时，顺便新建了它"],
+          ["[[Prototype]]", "Object.prototype"],
+          ["自有属性", "constructor → Cart"]
+        ], hot: 2 },
+        note: "第 1 行：函数声明在声明实例化（俗称扫声明）时建成函数对象，同时为它新建一个 prototype 对象，后者自带 constructor 指回函数。" },
+
+      { line: 4, stage: "求值",
+        items: ch(CP("", "total、constructor"), OP(""), NUL),
+        o: { rows: [
+          ["要写的对象", "Cart.prototype"],
+          ["这次写入", "total = 函数对象"],
+          ["落在哪一层", "对象自身，不是更外层"]
+        ], hot: 1 },
+        note: "第 4 行：赋值落在原型对象自身，total 从此是它的自有属性。" },
+
+      { line: 7, stage: "求值",
+        items: ch(CP("", "total、kind、constructor"), OP(""), NUL),
+        o: { rows: [
+          ["要写的对象", "Cart.prototype"],
+          ["这次写入", "kind = \"cart\""],
+          ["此刻实例", "还不存在"]
+        ], hot: 1 },
+        note: "第 7 行：kind 也写在原型对象上。此刻还没有实例，这两个属性先在原型上等着。" },
+
+      { line: 8, stage: "new 第 1 步",
+        items: ch(CP("", "total、kind、constructor"), OP(""), NUL),
+        o: { rows: [
+          ["要做的事", "new Cart([10, 20])"],
+          ["第一步", "读 Cart.prototype，拿到那个对象"],
+          ["拿到什么", "就是上面这个原型对象"],
+          ["为什么读它", "新对象的 [[Prototype]] 要用它的值"]
+        ], hot: 0 },
+        note: "第 8 行：new 的第一件事是读构造函数的 prototype 属性。读到的值将成为新对象的 [[Prototype]]。" },
+
+      { line: 8, stage: "new 第 2 步",
+        items: ch(L("新对象", "（空）"), CP(""), OP(""), NUL),
+        o: { rows: [
+          ["新对象", "已建出，还没有名字"],
+          ["自身属性", "（空）"],
+          ["[[Prototype]]", "Cart.prototype —— 刚接上"],
+          ["还没做的", "构造函数体还没执行"]
+        ], hot: 2 },
+        note: "第二步：以刚才读到的值为 [[Prototype]]，建一个空对象。此刻它自己还没有任何属性。" },
+
+      { line: 2, stage: "new 第 3 步",
+        items: ch(L("新对象", "（空）"), CP(""), OP(""), NUL),
+        o: { rows: [
+          ["正在执行", "Cart 的函数体"],
+          ["this", "刚建出的那个新对象"],
+          ["为什么", "new 把新对象当作本次调用的 this"]
+        ], hot: 1 },
+        note: "第三步：以新对象为 this 执行函数体。函数体里写 this.items，落点就是这个新对象。" },
+
+      { line: 2, stage: "求值",
+        items: ch(L("新对象", "items: [10, 20]"), CP(""), OP(""), NUL),
+        o: { rows: [
+          ["这次写入", "this.items = [10, 20]"],
+          ["落点", "对象自身"],
+          ["不在", "原型对象上"],
+          ["结果", "c 有了第一个自有属性"]
+        ], hot: 1 },
+        note: "第 2 行：this.items 写在对象自身。到这里，新对象才有了自己的第一个属性。" },
+
+      { line: 8, stage: "new 完成",
+        items: ch(C(""), CP(""), OP(""), NUL),
+        o: { rows: [
+          ["构造函数返回", "undefined"],
+          ["不是对象", "所以 new 不用它"],
+          ["new 交回", "刚建的那个对象"],
+          ["现在叫", "c"]
+        ], hot: 2 },
+        note: "函数体没有返回对象，new 交回的是第二步建的那个对象，绑定给 c。" },
+
+      { line: 9, stage: "读取",
+        items: ch(C("miss"), CP("hit"), OP(""), NUL),
+        o: { rows: [
+          ["这次访问", "c.total"],
+          ["c 自身", "没有 total"],
+          ["上溯一层", "Cart.prototype 上有，自有属性"],
+          ["结果", "函数对象"]
+        ], hot: 2 },
+        note: "第 9 行：先在 c 自身找，没有；换到 [[Prototype]] 再问，在 Cart.prototype 上命中。" },
+
+      { line: 9, stage: "调用",
+        items: ch(C(""), CP("hit"), OP(""), NUL),
+        o: { rows: [
+          ["取出", "在 Cart.prototype 上找到的那个函数"],
+          ["调用它", "this = c"],
+          ["为什么是 c", "成员调用产生引用记录，Base 为 c，this 取 Base"]
+        ], hot: 0 },
+        note: "找到的是函数对象，取出来调用；成员调用 c.total() 的引用记录 Base 为 c，故 this 为 c。" },
+
+      { line: 5, stage: "求值",
+        items: ch(C("hit"), CP(""), OP(""), NUL),
+        o: { rows: [
+          ["这次访问", "this.items"],
+          ["this 就是 c", "c 自身有 items"],
+          ["停在", "第一层，不必上溯"],
+          ["读到", "[10, 20]"]
+        ], hot: 0 },
+        note: "第 5 行：this.items 在 c 自身就命中。reduce 把 10 和 20 加成 30。" },
+
+      { line: 9, stage: "返回",
+        items: ch(C(""), CP(""), OP(""), NUL),
+        o: { rows: [
+          ["返回", "30"],
+          ["回到", "第 9 行的调用处"],
+          ["链的状态", "回到未查找的样子"]
+        ], hot: 0 },
+        note: "total 返回 30，这次调用结束，结果交回第 9 行。" },
+
+      { line: 10, stage: "读取",
+        items: ch(C("miss"), CP("hit"), OP(""), NUL),
+        o: { rows: [
+          ["这次访问", "c.kind"],
+          ["c 自身", "没有"],
+          ["Cart.prototype", "有 kind = \"cart\""],
+          ["结果", "\"cart\""]
+        ], hot: 2 },
+        note: "第 10 行：还是两步——自身没有，原型上命中。" },
+
+      { line: 11, stage: "读取",
+        items: ch(C("miss"), CP("miss"), OP("hit"), NUL),
+        o: { rows: [
+          ["这次访问", "c.toString"],
+          ["c 自身", "没有"],
+          ["Cart.prototype", "没有"],
+          ["Object.prototype", "有 toString"]
+        ], hot: 3 },
+        note: "第 11 行：原型上也没有，再上溯一层。Object.prototype 上有 toString，命中。" },
+
+      { line: 12, stage: "读取",
+        items: ch(C("miss"), CP("miss"), OP("miss"), L("null", "停在这里", "cur")),
+        o: { rows: [
+          ["这次访问", "c.color"],
+          ["查完三层", "c、Cart.prototype、Object.prototype"],
+          ["下一层", "null —— 链结束"],
+          ["结果", "undefined"]
+        ], hot: 3 },
+        note: "第 12 行：三层都没有。最后一步走到 null，链在这里结束，读取返回 undefined。" },
+
+      { line: 12, stage: "退出",
+        items: ch(C(""), CP(""), OP(""), NUL),
+        o: { rows: [
+          ["脚本", "求值完毕"],
+          ["四次访问分别停在", "第二层、第二层、第三层、null"],
+          ["c 自身的属性", "只有 items"]
+        ], hot: 0 },
+        note: "脚本结束。c 上能用到的属性分别来自三个不同的对象，而 c 自己只有一个。" }
+    ]
+  };
+})();
+</script>
+  </main>
+</div>
+<script>
+/* DocKit：代码高亮、演示播放器、主题、抽屉。无外部依赖。 */
+(function(global){
+"use strict";
+
+/* ================= 代码高亮 ================= */
+function esc(s){
+  return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+var KEYWORDS = "function|const|let|var|return|if|else|for|while|new|class|this|typeof|delete|in|of|await|async|yield|throw|try|catch|switch|case|break|continue|do|instanceof|void|undefined|true|false|null";
+
+function hl(line){
+  /* «name» 标记的标识符先藏起来，避免被关键词规则误伤 */
+  var marks = [];
+  var src = line.replace(/«([^»]+)»/g, function(m, name){
+    marks.push(name);
+    return "\u0001" + (marks.length - 1) + "\u0002";
+  });
+  var out = esc(src).replace(
+    /(\/\/[^\n]*)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|(\b(?:function|const|let|var|return|if|else|for|while|new|class|this|typeof|delete|in|of|await|async|yield|throw|try|catch|switch|case|break|continue|do|instanceof|void|undefined|true|false|null)\b)|(\b\d+\b)|(\u0001\d+\u0002)/g,
+    function(m, cm, str, kw, num, mk){
+      if(cm) return '<span class="tk-cm">'+cm+'</span>';
+      if(str) return '<span class="tk-str">'+str+'</span>';
+      if(kw) return '<span class="tk-kw">'+kw+'</span>';
+      if(num) return '<span class="tk-num">'+num+'</span>';
+      if(mk){
+        var name = marks[parseInt(mk.replace(/[\u0001\u0002]/g,""), 10)];
+        return '<span class="tid">'+name+'</span>';
+      }
+      return m;
+    }
+  );
+  return out;
+}
+
+/* ================= 面板渲染 ================= */
+var RENDER = {
+  stack: function(items){
+    if(!items || !items.length) return '<div class="empty">栈为空</div>';
+    return items.map(function(f, i){
+      var isTop = i === items.length - 1;
+      return '<div class="frame'+(isTop ? " top" : "")+'">'+
+        (isTop ? '<span class="topflag">栈顶</span>' : "")+
+        '<div class="fname">'+f.name+'</div>'+
+        '<div class="fdet">'+f.detail+'</div>'+
+        (f.ret ? '<div class="fret">→ '+f.ret+'</div>' : "")+
+      '</div>';
+    }).join("");
+  },
+  chain: function(items){
+    return (items || []).map(function(c){
+      var det = "";
+      if(c.lines){ det = c.lines.map(function(l){
+        var m = /^([^：]{1,8}：)(.+)$/.exec(l);
+        if(m){ return '<div class="cd"><span class="ck">'+hl(m[1])+'</span><span class="cv">'+hl(m[2])+'</span></div>'; }
+        return '<div class="cd">'+hl(l)+'</div>';
+      }).join(""); }
+      else if(c.detail){ det = '<div class="cd">'+hl(c.detail)+'</div>'; }
+      return '<div class="clayer'+(c.state ? " "+c.state : "")+(c.kind ? " "+c.kind : "")+'">'+
+        '<div class="cn">'+c.name+'</div>'+
+        det+
+        (c.bind ? '<div class="cbind">'+c.bind+'</div>' : "")+
+      '</div>';
+    }).join("");
+  },
+  states: function(items){
+    return (items || []).map(function(s){
+      return '<div class="srow">'+
+        '<div class="sname">'+s.name+'</div>'+
+        '<div><span class="sstate" data-s="'+s.state+'">'+s.label+'</span>'+
+          (s.tip ? '<div class="stip">'+s.tip+'</div>' : "")+
+        '</div>'+
+      '</div>';
+    }).join("");
+  }
+};
+
+/* 上下文面板：七个字段 + 绑定 + 环境链 */
+var CTXFIELDS = ["code evaluation state","Function","Realm","ScriptOrModule","LexicalEnvironment","VariableEnvironment","PrivateEnvironment"];
+
+RENDER.ctx = function(step, omitChain){
+  if(!step) return '<div class="empty">尚未开始</div>';
+  /* 对象视图：一组自定义行，hot 指定高亮行 */
+  if(step.o){
+    var o = step.o;
+    return '<div class="cflds">' + o.rows.map(function(r, k){
+      return '<div class="cfield'+(o.hot === k ? " hot" : "")+'"><span class="k">'+r[0]+
+             '</span><span class="v">'+hl(String(r[1]))+'</span></div>';
+    }).join("") + '</div>' + (o.note ? '<div class="cnote">' + hl(o.note) + '</div>' : "");
+  }
+  var f = step.f || {};
+  var vals = {
+    "code evaluation state": f.ces || "—",
+    "Function": f.fn || "null",
+    "Realm": f.realm || "浏览器 realm",
+    "ScriptOrModule": f.sm || "script",
+    "LexicalEnvironment": f.env || "—",
+    "VariableEnvironment": f.venv || "—",
+    "PrivateEnvironment": f.priv || "null"
+  };
+  var hot = step.hot || [];
+  var html = '<div class="cflds">' + CTXFIELDS.map(function(k){
+    var on = hot.indexOf(k) >= 0 ? " hot" : "";
+    return '<div class="cfield'+on+'"><span class="k">'+k+'</span><span class="v">'+hl(String(vals[k]))+'</span></div>';
+  }).join("") + '</div>';
+
+  if(step.binds && step.binds.length){
+    html += '<div class="csub">这层记录里的绑定</div>' + step.binds.map(function(b){
+      return '<div class="brow"><span class="brec">'+b.rec+'</span><span class="bn">'+b.n+'</span>'+
+             '<span class="bs sstate" data-s="'+b.s+'">'+b.v+'</span></div>';
+    }).join("");
+  }
+  if(step.chain && step.chain.length && !omitChain){
+    html += '<div class="csub">环境记录链</div><div class="board chainboard">'+RENDER.chain(step.chain)+'</div>';
+  }
+  if(step.xnote && !omitChain){
+    html += '<div class="cnote">' + hl(step.xnote) + '</div>';
+  }
+  return html;
+};
+
+/* ================= 播放器 ================= */
+function Player(root, cfg){
+  var codeEl = root.querySelector(".js-code");
+  var boardEl = root.querySelector(".js-board");
+  var narrEl = root.querySelector(".js-narr");
+  var labelEl = root.querySelector(".js-label");
+  var stageEl = root.querySelector(".js-stage");
+  var depthEl = root.querySelector(".js-depth");
+  var prvBtn = root.querySelector(".js-prv");
+  var stepBtn = root.querySelector(".js-step");
+  var board = cfg.board || "stack";
+  var allSteps = cfg.steps;
+  var ctxEl = root.querySelector(".js-ctx");
+  var chainEl = root.querySelector(".js-chain");
+  var rangeAttr = root.getAttribute("data-range");
+  var steps = allSteps, stepOf = allSteps.map(function(_, k){ return k; });
+  if(rangeAttr){
+    stepOf = [];
+    rangeAttr.split(",").forEach(function(seg){
+      var t = seg.split("-");
+      var a = parseInt(t[0], 10), b = parseInt(t[1] || t[0], 10);
+      for(var k = a; k <= b; k++){
+        if(k >= 1 && k <= allSteps.length) stepOf.push(k - 1);
+      }
+    });
+    steps = stepOf.map(function(k){ return allSteps[k]; });
+  }
+  var i = 0;
+
+  var lines = {};
+  codeEl.innerHTML = (cfg.source || []).map(function(line, idx){
+    var n = idx + 1;
+    return '<div class="ln" data-line="'+n+'"><span class="num">'+n+
+           '</span><span class="txt">'+(hl(line) || "&nbsp;")+'</span></div>';
+  }).join("");
+  Array.prototype.forEach.call(codeEl.children, function(el){
+    lines[el.getAttribute("data-line")] = el;
+  });
+  boardEl.classList.add(board === "stack" ? "top" : board);
+
+  var prevNames = [], prevTexts = [], prevVals = [], prevBrows = 0, prevChains = [];
+
+  function paint(step, idx){
+    Array.prototype.forEach.call(codeEl.children, function(el){ el.classList.remove("active"); });
+    if(step && lines[step.line]) lines[step.line].classList.add("active");
+
+    var items = step ? (step.items || []) : [];
+    boardEl.innerHTML = RENDER[board](items);
+    if(depthEl) depthEl.textContent = items.length;
+
+    /* 新出现的栈帧淡入；已有帧保持原位，只随样式平滑过渡 */
+    var names = items.map(function(f){ return f.name || f.label || ""; });
+    var texts = items.map(function(f){ return [f.detail || "", f.ret || ""].join("|"); });
+    Array.prototype.forEach.call(boardEl.children, function(el, k){
+      if(k >= names.length) return;
+      if(prevNames.indexOf(names[k]) < 0){ el.classList.add("new"); return; }
+      if(prevTexts[k] === texts[k]) return;
+      var det = el.querySelector(".fdet"), ret = el.querySelector(".fret");
+      if(det) det.classList.add("chg");
+      if(ret) ret.classList.add("chg");
+    });
+    prevNames = names;
+    prevTexts = texts;
+
+    if(ctxEl){
+      ctxEl.innerHTML = RENDER.ctx(step, !!chainEl);
+      /* 字段值变了：整行淡入并短暂描边 */
+      var vals = ctxEl.querySelectorAll(".cfield .v");
+      Array.prototype.forEach.call(vals, function(el, k){
+        var t = el.textContent;
+        if(prevVals.length && prevVals[k] !== t){
+          var row = el.parentNode;
+          row.classList.add("chg");
+        }
+        prevVals[k] = t;
+      });
+      /* 新增绑定行 */
+      var brows = ctxEl.querySelectorAll(".brow");
+      Array.prototype.forEach.call(brows, function(el, k){
+        if(k >= prevBrows) el.classList.add("chg");
+      });
+      prevBrows = brows.length;
+    }
+    if(chainEl){
+      var ch = (step && step.chain) || [];
+      var extra = "";
+      if(step && step.fnobj){
+        extra = RENDER.chain([step.fnobj]);
+      }
+      chainEl.innerHTML = '<div class="board chainboard">'+RENDER.chain(ch)+extra+'</div>';
+      var cnames = [];
+      Array.prototype.forEach.call(chainEl.querySelectorAll(".clayer"), function(el){
+        var n = el.querySelector(".cn") ? el.querySelector(".cn").textContent : "";
+        cnames.push(n);
+        if(prevChains.indexOf(n) < 0 && prevChains.length) el.classList.add("chg");
+      });
+      prevChains = cnames;
+    }else if(ctxEl){
+      var cnames2 = [];
+      Array.prototype.forEach.call(ctxEl.querySelectorAll(".clayer"), function(el){
+        var n = el.querySelector(".cn") ? el.querySelector(".cn").textContent : "";
+        cnames2.push(n);
+        if(prevChains.indexOf(n) < 0 && prevChains.length) el.classList.add("chg");
+      });
+      prevChains = cnames2;
+    }
+    if(stageEl) stageEl.textContent = step ? step.stage : "—";
+
+    if(!step){
+      narrEl.innerHTML = '<span class="idx">·</span>没有更多步骤。';
+      if(labelEl) labelEl.textContent = "未开始";
+    }else{
+      var gi = stepOf[idx] + 1;
+      narrEl.innerHTML = '<span class="idx">'+gi+"/"+allSteps.length+'</span>'+step.note;
+      if(labelEl) labelEl.textContent = "第 "+gi+" 步 / "+allSteps.length;
+    }
+    narrEl.classList.remove("swap");
+    void narrEl.offsetWidth;
+    narrEl.classList.add("swap");
+  }
+  function go(n){
+    i = Math.max(0, Math.min(n, steps.length - 1));
+    paint(steps[i] || null, i);
+    if(prvBtn) prvBtn.disabled = i <= 0;
+    if(stepBtn) stepBtn.disabled = i >= steps.length - 1;
+  }
+  if(steps.length <= 1){
+    Array.prototype.forEach.call(root.querySelectorAll(".js-prv, .js-step"), function(b){
+      b.style.display = "none";
+    });
+  }else{
+    if(prvBtn) prvBtn.addEventListener("click", function(){ go(i - 1); });
+    if(stepBtn) stepBtn.addEventListener("click", function(){ go(i + 1); });
+  }
+  go(0);
+}
+
+/* ================= 静态代码块 ================= */
+function renderStatic(){
+  Array.prototype.forEach.call(document.querySelectorAll(".js-static"), function(el){
+    var raw = el.getAttribute("data-src") || "";
+    el.innerHTML = raw.split("\n").map(function(line, idx){
+      var n = idx + 1;
+      return '<div class="ln"><span class="num">'+n+'</span><span class="txt">'+(hl(line) || "&nbsp;")+'</span></div>';
+    }).join("");
+  });
+}
+
+var EXTERNAL = global.PLAYER_CFG || {};
+global.DocKit = {
+  hl: hl,
+  boot: function(){
+    renderStatic();
+    Array.prototype.forEach.call(document.querySelectorAll("[data-player]"), function(el){
+      var id = el.getAttribute("data-player");
+      if(EXTERNAL[id]) Player(el, EXTERNAL[id]);
+    });
+  }
+};
+global.DocKit.boot();
+
+/* ================= 主题 ================= */
+(function(){
+  var root = document.documentElement;
+  var btn = document.getElementById("themeToggle");
+  if(!btn) return;
+  function store(v){ try{ localStorage.setItem("jsdoc-theme", v); }catch(e){} }
+  function read(){ try{ return localStorage.getItem("jsdoc-theme"); }catch(e){ return null; } }
+  function apply(t){
+    root.setAttribute("data-theme", t);
+    btn.textContent = t === "light" ? "☾" : "☀";
+    btn.title = t === "light" ? "切换到深色" : "切换到浅色";
+    store(t);
+  }
+  var saved = read();
+  var prefersLight = global.matchMedia && global.matchMedia("(prefers-color-scheme: light)").matches;
+  apply(saved || (prefersLight ? "light" : "dark"));
+  btn.addEventListener("click", function(){
+    apply(root.getAttribute("data-theme") === "light" ? "dark" : "light");
+  });
+})();
+
+/* ================= 窄屏抽屉 ================= */
+(function(){
+  var side = document.getElementById("side");
+  var scrim = document.getElementById("scrim");
+  var btn = document.getElementById("navToggle");
+  if(!side || !btn) return;
+  function open(){
+    side.classList.add("open");
+    scrim.classList.add("on");
+    btn.setAttribute("aria-expanded","true");
+  }
+  function close(){
+    side.classList.remove("open");
+    scrim.classList.remove("on");
+    btn.setAttribute("aria-expanded","false");
+  }
+  btn.addEventListener("click", function(){
+    side.classList.contains("open") ? close() : open();
+  });
+  if(scrim) scrim.addEventListener("click", close);
+  document.addEventListener("keydown", function(e){ if(e.key === "Escape") close(); });
+  Array.prototype.forEach.call(side.querySelectorAll("a"), function(a){
+    a.addEventListener("click", close);
+  });
+  var mq = global.matchMedia("(min-width:1000px)");
+  if(mq.addEventListener){ mq.addEventListener("change", function(e){ if(e.matches) close(); }); }
+})();
+
+})(window);
+</script>
+</body>
+</html>

@@ -1,0 +1,1087 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 4 章 垃圾回收 · JAVASCRIPT 基础原理</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#0a0c10; --panel:#111620; --panel-2:#161c27; --panel-3:#1b2230;
+  --line:rgba(255,255,255,.085); --line-2:rgba(255,255,255,.16);
+  --txt:#dee5ee; --dim:#8892a3; --dim-2:#66707f;
+  --accent:#5ac8fa; --violet:#a78bfa; --green:#5dd39e; --amber:#f2b661; --red:#ff6b6b;
+  --code-bg:#0d1117; --code-fg:#dee5ee;
+  --tk-kw:#c678dd; --tk-str:#98c379; --tk-num:#d19a66; --tk-cm:#5c6675; --tk-fn:#61afef;
+  --term-cn:#96d9f2; --term-en:#8ec9e2;
+  --hit:rgba(90,200,250,.13); --hit-soft:rgba(90,200,250,.055);
+  --hero-a:rgba(90,200,250,.07); --hero-b:rgba(167,139,250,.06);
+  --shadow:0 10px 30px rgba(0,0,0,.45);
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+}
+:root[data-theme="light"]{
+  color-scheme:light;
+  --bg:#f5f7fa; --panel:#ffffff; --panel-2:#f0f3f8; --panel-3:#e8edf5;
+  --line:rgba(16,24,40,.11); --line-2:rgba(16,24,40,.22);
+  --txt:#18202c; --dim:#59657a; --dim-2:#93a0b2;
+  --accent:#0a7ea4; --violet:#6d4ee0; --green:#0f7a55; --amber:#a8650b; --red:#c33a3f;
+  --code-bg:#f7f9fc; --code-fg:#1b2431;
+  --tk-kw:#8959c0; --tk-str:#2c7a3f; --tk-num:#a85b0a; --tk-cm:#8b95a5; --tk-fn:#1d5fd0;
+  --term-cn:#0a6e91; --term-en:#3f7f99;
+  --hit:rgba(10,126,164,.10); --hit-soft:rgba(10,126,164,.06);
+  --hero-a:rgba(10,126,164,.10); --hero-b:rgba(109,78,224,.07);
+  --shadow:0 10px 30px rgba(16,24,40,.14);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0; background:var(--bg); color:var(--txt);
+  font-family:var(--sans); font-size:15.5px; line-height:1.75;
+  -webkit-font-smoothing:antialiased;
+  background-image:radial-gradient(900px 500px at 12% -8%,var(--hero-a),transparent 60%),
+                    radial-gradient(700px 400px at 92% 0%,var(--hero-b),transparent 60%);
+  background-attachment:fixed;
+  transition:background-color .25s, color .25s;
+}
+/* ---------- 顶栏 ---------- */
+.topbar{
+  position:sticky; top:0; z-index:50; display:flex; align-items:center; gap:12px;
+  height:54px; padding:0 16px;
+  background:var(--bg); border-bottom:1px solid var(--line);
+}
+.icon-btn{
+  width:34px; height:34px; flex:none; border-radius:8px; cursor:pointer;
+  border:1px solid var(--line-2); background:var(--panel-2); color:var(--txt);
+  font-size:15px; line-height:1; display:grid; place-items:center; transition:.16s;
+  font-family:var(--sans);
+}
+.icon-btn:hover{border-color:var(--accent); color:var(--accent)}
+#navToggle{display:none}
+.tb-title{
+  font-size:12.5px; color:var(--dim); white-space:nowrap; overflow:hidden;
+  text-overflow:ellipsis; min-width:0;
+}
+.tb-title b{color:var(--txt); font-weight:600}
+.tb-sub{color:var(--dim)}
+.tb-spacer{flex:1}
+.scrim{
+  position:fixed; inset:54px 0 0 0; z-index:40; background:rgba(0,0,0,.5);
+  opacity:0; pointer-events:none; transition:opacity .22s;
+}
+.scrim.on{opacity:1; pointer-events:auto}
+/* ---------- 布局 ---------- */
+.shell{display:grid; grid-template-columns:246px minmax(0,1fr)}
+.side{
+  position:sticky; top:54px; height:calc(100vh - 54px); overflow:auto;
+  border-right:1px solid var(--line); padding:24px 18px 40px;
+  background:var(--bg);
+}
+.brand{font-size:11.5px; letter-spacing:.16em; color:var(--dim-2); margin-bottom:4px}
+.brand-t{font-size:15px; font-weight:600; margin-bottom:22px; color:var(--txt)}
+.brand-t span{color:var(--accent)}
+.toc-label{font-size:11px; letter-spacing:.14em; color:var(--dim-2); margin:20px 0 10px}
+.toc a, .toc div{
+  display:flex; gap:8px; align-items:baseline;
+  padding:6px 8px; border-radius:7px; font-size:12.8px;
+  color:var(--dim); text-decoration:none; transition:.18s; margin-bottom:1px;
+}
+.toc a:hover{background:var(--panel-2); color:var(--txt)}
+.toc .cur{background:var(--hit); color:var(--accent); font-weight:600}
+.toc .pending{color:var(--dim-2); cursor:default}
+.toc .pending em{font-size:10px; font-style:normal; opacity:.6; margin-left:auto}
+.toc-n{font-family:var(--mono); font-size:11px; opacity:.7; min-width:18px}
+.toc .toc-sub{display:block; padding:2px 0 4px; margin:0 0 4px 26px; border-left:1px solid var(--line)}
+.toc .toc-sub a{padding:4px 8px; font-size:12px; margin-bottom:0; border-radius:6px}
+.side-note{margin-top:24px; font-size:11.5px; line-height:1.6; color:var(--dim-2); border-top:1px solid var(--line); padding-top:14px}
+/* ---------- 内容区 ---------- */
+main{width:100%; max-width:min(1180px,94%); margin:0 auto; padding:42px clamp(24px,3.2vw,56px) 90px}
+h1{font-size:30px; line-height:1.35; margin:14px 0 8px; letter-spacing:-.01em; text-wrap:balance}
+h1 b{color:var(--accent); font-weight:700}
+.sub{color:var(--dim); font-size:14px; margin-bottom:34px}
+h2{font-size:19px; margin:38px 0 12px; padding-left:12px; border-left:3px solid var(--accent); line-height:1.4; text-wrap:balance}
+h3{font-size:15.5px; margin:26px 0 8px; color:var(--txt)}
+p{margin:0 0 16px; text-wrap:pretty}
+p .k{color:var(--accent); font-weight:600}
+code.inl{
+  font-family:var(--mono); font-size:.9em; background:var(--panel-3);
+  padding:1px 6px; border-radius:5px; color:var(--accent);
+}
+/* 中英术语对 */
+.term{color:var(--term-cn); font-weight:600}
+.term .en{color:var(--term-en); font-weight:400; font-size:.88em; letter-spacing:.01em; white-space:nowrap}
+/* 代码 */
+.codeblock{border:1px solid var(--line); border-radius:11px; overflow:hidden; background:var(--code-bg); margin:20px 0}
+.codebar{
+  display:flex; align-items:center; gap:8px; padding:8px 14px;
+  background:var(--panel-2); border-bottom:1px solid var(--line);
+  font-family:var(--mono); font-size:11.5px; color:var(--dim);
+}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dim-2)}
+.code{font-family:var(--mono); font-size:13px; line-height:1.85; padding:12px 0; overflow-x:auto; color:var(--code-fg)}
+.objtree{font-family:var(--mono); font-size:12.5px; line-height:1.9; color:var(--code-fg); padding:12px 16px; margin:0; white-space:pre; overflow-x:auto}
+.ln{display:flex; min-height:1.85em; transition:background .22s}
+.ln .num{width:38px; flex:none; text-align:right; padding-right:14px; color:var(--dim-2); font-size:11.5px; user-select:none}
+.ln .txt{white-space:pre; padding-right:18px}
+.ln{position:relative}
+.ln::before{content:""; position:absolute; left:0; top:0; bottom:0; width:2px;
+  background:var(--accent); opacity:0; transition:opacity .24s ease}
+.ln.active{background:var(--hit)}
+.ln.active::before{opacity:1}
+.ln.active .num{color:var(--accent)}
+.tk-kw{color:var(--tk-kw)} .tk-str{color:var(--tk-str)} .tk-num{color:var(--tk-num)}
+.tk-cm{color:var(--tk-cm); font-style:italic} .tk-fn{color:var(--tk-fn)}
+.tid{color:var(--amber); border-bottom:1px dashed currentColor; cursor:default}
+/* 播放器 */
+.player{border:1px solid var(--line); border-radius:13px; background:var(--panel); overflow:hidden; margin:22px 0 26px}
+.pbody{display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+.pbody > div{min-width:0}
+.pcode{border-right:1px solid var(--line); background:var(--code-bg)}
+.ptitle{
+  display:flex; justify-content:space-between; align-items:center; gap:10px;
+  padding:9px 16px; border-bottom:1px solid var(--line);
+  font-size:11.5px; letter-spacing:.08em; color:var(--dim);
+}
+.boardwrap{padding:14px 16px 16px}
+.boardhead{display:flex; justify-content:space-between; align-items:center; font-size:11px; color:var(--dim-2); margin-bottom:10px; letter-spacing:.06em}
+.boardhead b{color:var(--accent); font-family:var(--mono); font-size:12px}
+.board{display:flex; flex-direction:column; gap:8px; min-height:120px; justify-content:flex-start}
+.board.top{flex-direction:column-reverse; justify-content:flex-end}
+.frame{
+  border:1px solid var(--line-2); border-radius:9px; padding:9px 12px;
+  background:var(--panel-3); position:relative;
+}
+.frame.new{animation:frameIn .32s cubic-bezier(.2,.8,.2,1)}
+.frame.top{border-color:var(--accent); background:linear-gradient(160deg,var(--hit),var(--panel-3))}
+@keyframes frameIn{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
+.fname{font-family:var(--mono); font-size:12.5px; color:var(--txt)}
+.fdet{font-family:var(--mono); font-size:11.5px; color:var(--dim); margin-top:2px}
+.fret{font-family:var(--mono); font-size:11.5px; color:var(--green); margin-top:3px}
+.topflag{
+  display:inline-block; font-size:9.5px; letter-spacing:.1em; line-height:1.5;
+  color:var(--accent); border:1px solid var(--line-2); border-radius:4px; padding:0 4px;
+  margin-bottom:5px;
+}
+.empty{color:var(--dim-2); font-size:12.5px; text-align:center; font-family:var(--mono); margin:auto}
+/* 环境链 */
+.clayer{
+  border:1px solid var(--line); border-left:3px solid var(--line-2); border-radius:4px 9px 9px 4px;
+  padding:8px 12px; background:var(--panel-2); transition:.2s;
+}
+.clayer.hit{border-color:var(--accent); border-left-color:var(--accent); background:var(--hit); box-shadow:0 0 0 1px var(--hit) inset}
+.clayer.miss{opacity:.45}
+.clayer .cn{font-family:var(--mono); font-size:12.5px; color:var(--txt)}
+.clayer .cd{font-size:11.5px; color:var(--dim); margin-top:1px}
+.clayer .cd .cv{display:inline-block}
+.clayer .cbind{font-family:var(--mono); font-size:11px; color:var(--green); margin-top:3px}
+/* 绑定状态矩阵 */
+.srow{
+  display:grid; grid-template-columns:74px minmax(0,1fr); gap:10px; align-items:center;
+  border:1px solid var(--line); border-radius:8px; padding:8px 11px; background:var(--panel-2);
+}
+.sname{font-family:var(--mono); font-size:12.5px; color:var(--txt)}
+.sstate{font-family:var(--mono); font-size:11.5px; padding:1px 8px; border-radius:999px; display:inline-block; border:1px solid currentColor; opacity:.95}
+.sstate[data-s="uninit"]{color:var(--red)}
+.sstate[data-s="tdz"]{color:var(--red); background:rgba(255,107,107,.08)}
+.sstate[data-s="undef"]{color:var(--amber)}
+.sstate[data-s="init"]{color:var(--green)}
+.sstate[data-s="fn"]{color:var(--accent)}
+.stip{font-size:11px; color:var(--dim-2); margin-top:4px}
+.narration{
+  border-top:1px solid var(--line); padding:12px 16px; font-size:13.5px;
+  color:var(--txt); min-height:64px; background:var(--hit-soft);
+}
+.narration .idx{font-family:var(--mono); font-size:10.5px; color:var(--accent); margin-right:7px}
+.controls{display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:10px 16px; border-top:1px solid var(--line); background:var(--panel-2)}
+.btn{
+  font-family:var(--sans); font-size:12.5px; padding:5px 13px; border-radius:7px; cursor:pointer;
+  border:1px solid var(--line-2); background:var(--panel-3); color:var(--txt); transition:.16s;
+}
+.btn:hover{border-color:var(--accent); color:var(--accent)}
+.btn.primary{background:var(--hit); border-color:var(--accent); color:var(--accent)}
+.spacer{flex:1}
+.hint{font-size:11px; color:var(--dim-2)}
+/* 字段结构卡 */
+.struct{border:1px solid var(--line); border-radius:11px; background:var(--panel); margin:20px 0; overflow:hidden}
+.struct-h{display:flex; justify-content:space-between; gap:10px; padding:9px 16px; border-bottom:1px solid var(--line); background:var(--panel-2); font-size:11.5px; letter-spacing:.06em; color:var(--dim)}
+.struct-h b{color:var(--accent); font-family:var(--mono); font-size:12px}
+.sfield{display:grid; grid-template-columns:minmax(170px,220px) minmax(0,1fr); gap:14px; padding:13px 16px; border-bottom:1px solid var(--line)}
+.sfield:last-child{border-bottom:0}
+.sfield:hover{background:var(--hit-soft)}
+.sk{font-family:var(--mono); font-size:12.5px; color:var(--accent); word-break:break-all}
+.sv{font-size:13.5px; color:var(--dim)}
+.sv b{color:var(--txt); font-weight:600}
+.sv .arrow{color:var(--dim-2); margin:0 6px}
+/* 表格 */
+.tablewrap{overflow-x:auto; margin:20px 0; border:1px solid var(--line); border-radius:11px}
+table{border-collapse:collapse; width:100%; font-size:13.5px; min-width:560px}
+th,td{padding:10px 14px; text-align:left; border-bottom:1px solid var(--line); vertical-align:top}
+th{background:var(--panel-2); font-size:12px; color:var(--dim); font-weight:600; letter-spacing:.04em}
+td:first-child{color:var(--dim)}
+tbody tr:hover{background:var(--hit-soft)}
+tbody tr:last-child td{border-bottom:0}
+table td b{color:var(--txt); font-weight:600}
+.dimcell{color:var(--dim-2)}
+td.mono{font-family:var(--mono); font-size:12.5px; white-space:nowrap}
+/* 折叠卡 */
+.myth{border:1px solid var(--line); border-radius:11px; margin-bottom:9px; background:var(--panel); overflow:hidden}
+.myth summary{cursor:pointer; padding:12px 16px; font-size:14px; list-style:none; display:flex; gap:10px; align-items:flex-start}
+.myth summary::-webkit-details-marker{display:none}
+.myth summary .x{color:var(--red); font-weight:700; flex:none}
+.myth summary .arrow{margin-left:auto; color:var(--dim-2); transition:.2s; flex:none}
+.myth[open] summary .arrow{transform:rotate(90deg)}
+.myth .body{padding:12px 16px 14px 40px; color:var(--dim); font-size:14px; border-top:1px solid var(--line)}
+.myth .body p{margin:0 0 10px}
+.myth .fix{color:var(--green)}
+/* 悬念卡 */
+.cliff{
+  margin:34px 0 20px; border:1px solid var(--line-2); border-radius:12px;
+  background:linear-gradient(150deg,var(--hero-b),transparent 80%); padding:18px 20px;
+}
+.cliff .lbl{font-size:11px; letter-spacing:.12em; color:var(--violet); margin-bottom:6px}
+.cliff p{margin:0; color:var(--txt); font-size:14.5px}
+.cliff .q{color:var(--txt); font-weight:700}
+/* 三条约束 */
+.rules{display:grid; gap:10px; margin:18px 0 10px}
+.rule{display:grid; grid-template-columns:34px minmax(0,1fr); gap:13px; padding:13px 16px; border:1px solid var(--line); border-radius:10px; background:var(--panel)}
+.rule .rn{font-family:var(--mono); font-size:12px; color:var(--accent); border:1px solid var(--line-2); border-radius:6px; height:24px; display:grid; place-items:center}
+.rule .rt{font-size:14px; font-weight:600; color:var(--txt); margin-bottom:2px}
+.rule .rd{font-size:13px; color:var(--dim); line-height:1.65}
+.foot{
+  margin-top:44px; padding-top:20px; border-top:1px solid var(--line);
+  font-size:12.5px; color:var(--dim-2); display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap;
+}
+.foot a{color:var(--dim); text-decoration:none; border-bottom:1px solid var(--line-2)}
+.foot a:hover{color:var(--accent)}
+
+/* ---------- 书籍式目录 ---------- */
+.booktoc{margin:22px 0 8px; border-top:1px solid var(--line)}
+.booktoc .brow{display:grid; grid-template-columns:58px minmax(0,1fr); gap:16px; padding:15px 2px; border-bottom:1px solid var(--line); text-decoration:none; color:inherit; transition:.18s}
+.booktoc a.brow:hover{background:var(--hit-soft)}
+.booktoc .bno{font-family:var(--mono); font-size:11.5px; color:var(--dim-2); padding-top:3px; letter-spacing:.04em; white-space:nowrap}
+.booktoc .btt{font-size:15.5px; font-weight:600; color:var(--txt); line-height:1.5}
+.booktoc .bdd{font-size:13px; color:var(--dim); margin-top:3px; line-height:1.7}
+.booktoc .brow.cur .btt{color:var(--accent)}
+.booktoc .brow.cur .bno{color:var(--accent)}
+/* 图注 */
+.ptitle b{font-family:var(--mono); font-size:10.5px; letter-spacing:.06em; color:var(--dim-2); margin-right:9px; font-weight:400}
+
+/* ---------- 窄屏：抽屉 ---------- */
+@media (max-width:999px){
+  .shell{grid-template-columns:minmax(0,1fr)}
+  #navToggle{display:grid}
+  .side{
+    position:fixed; top:54px; left:0; bottom:0; width:min(300px,84vw); height:auto;
+    z-index:45; border-right:1px solid var(--line); border-bottom:0;
+    background:var(--panel); box-shadow:var(--shadow);
+    transform:translateX(-102%); transition:transform .26s cubic-bezier(.3,.7,.2,1);
+    padding:20px 16px 40px;
+  }
+  .side.open{transform:none}
+  main{padding:26px 18px 70px; max-width:100%}
+  h1{font-size:23px}
+  .sub{font-size:13.5px; margin-bottom:26px}
+  .pbody{grid-template-columns:minmax(0,1fr)}
+  .pcode{border-right:0; border-bottom:1px solid var(--line)}
+  .code{font-size:12.5px}
+  table{font-size:12.5px; min-width:480px}
+  .myth .body{padding:12px 14px 14px 16px}
+  .toc a, .toc div{padding:10px 8px; font-size:13.5px}
+}
+@media (max-width:560px){
+  .tb-title{font-size:11.5px}
+  .tb-sub{display:none}
+  h1{font-size:21px}
+  .sfield{grid-template-columns:minmax(0,1fr); gap:4px}
+  .srow{grid-template-columns:minmax(0,1fr); gap:5px}
+}
+
+/* 生命周期表：阶段列不折行 */
+table.lifecycle th:first-child,
+table.lifecycle td:first-child{width:96px;white-space:nowrap}
+table.lifecycle td:nth-child(2){width:34%}
+
+/* 三层演示：代码 / 调用栈 / 上下文 */
+.pbody.life{grid-template-columns:minmax(0,1.45fr) minmax(0,.62fr) minmax(0,1fr)}
+.pbody.life:has(.chainwrap){grid-template-columns:minmax(0,1.3fr) minmax(0,.55fr) minmax(0,.95fr) minmax(0,1.05fr)}
+.pbody.life .code{font-size:12px}
+.pbody.life:has(.chainwrap) .code{font-size:11px}
+.pbody.life .pcode{overflow-x:auto}
+.pbody.life > div:nth-child(2){border-right:1px solid var(--line)}
+.pbody.life:has(.chainwrap) > div:nth-child(3){border-right:1px solid var(--line)}
+.ctxwrap{padding:12px 14px 14px}
+.chainwrap{padding:12px 14px 14px}
+.clayer.fnobj{border-left-color:var(--amber)}
+.cfield{display:grid; grid-template-columns:118px minmax(0,1fr); gap:8px; align-items:baseline;
+        padding:5px 0; border-bottom:1px solid var(--line); font-size:12px}
+.cfield.hot{background:var(--hit); border-radius:6px; margin:0 -6px; padding:5px 6px; border-bottom-color:transparent}
+.cfield .k{font-family:var(--mono); font-size:9.5px; word-break:break-word; line-height:1.4; color:var(--dim-2); letter-spacing:.02em}
+.cfield .v{color:var(--txt); line-height:1.55; word-break:break-word}
+.csub{margin:12px 0 6px; font-size:10.5px; color:var(--dim-2); letter-spacing:.08em}
+.brow{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+      grid-template-areas:"rec rec" "name tag"; gap:2px 10px; align-items:baseline;
+      font-family:var(--mono); font-size:11.5px; padding:6px 0; border-bottom:1px solid var(--line)}
+.brow .brec{grid-area:rec; color:var(--dim-2); font-size:10.5px}
+.brow .bn{grid-area:name; color:var(--txt); justify-self:start; text-align:left}
+.brow .bs{grid-area:tag; justify-self:start}
+@media (max-width:1280px){
+  .cfield{grid-template-columns:minmax(0,1fr); gap:2px}
+  .brow{grid-template-columns:minmax(0,1fr) auto; gap:3px 10px}
+  .brow .sstate{font-size:10px; padding:1px 5px}
+}
+.chainboard{gap:6px}
+@media (max-width:1000px){
+  .pbody.life, .pbody.life:has(.chainwrap){grid-template-columns:minmax(0,1fr)}
+  .pbody.life > div:nth-child(2), .pbody.life:has(.chainwrap) > div:nth-child(3){border-right:0; border-bottom:1px solid var(--line)}
+}
+
+.btn[disabled]{opacity:.38; cursor:default}
+
+/* 单步过渡：淡入 + 缓动，配合手动步进 */
+.frame, .clayer, .cfield, .brow{transition:background .24s ease, border-color .24s ease, transform .24s ease}
+.frame.new, .clayer.new, .cfield.chg, .brow.chg, .clayer.chg, .fdet.chg, .fret.chg, .topflag{
+  animation:stepIn .34s cubic-bezier(.2,.8,.2,1) both
+}
+@keyframes stepIn{
+  from{opacity:0; transform:translateY(-6px)}
+  to{opacity:1; transform:none}
+}
+@keyframes narrIn{
+  from{opacity:0; transform:translateY(3px)}
+  to{opacity:1; transform:none}
+}
+.narration.swap{animation:narrIn .26s ease both}
+.btn{transition:opacity .2s ease, background .2s ease, border-color .2s ease, color .2s ease}
+@media (prefers-reduced-motion: reduce){
+  .frame.new, .clayer.new, .cfield.chg, .brow.chg, .clayer.chg, .narration.swap{animation:none}
+  .ln::before, .frame, .clayer, .cfield, .brow{transition:none}
+}
+
+/* 原型链：正在检查的那一层 */
+.clayer.cur{border-color:var(--amber); background:var(--hit-soft)}
+.cnote{margin-top:10px; font-size:12px; color:var(--dim); line-height:1.6}
+
+/* 播放器工具条：步进按钮固定在标题行最右 */
+.ptools{display:flex; align-items:center; gap:6px; flex:none}
+.ptools .js-label{font-family:var(--mono); font-size:10.5px; color:var(--accent); margin-right:4px; letter-spacing:0}
+.btn.sm{font-size:11.5px; padding:3px 9px; border-radius:6px; letter-spacing:0}
+.ptitle > span:first-child{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+@media (max-width:640px){
+  .ptools .js-label{display:none}
+  .btn.sm{padding:3px 7px; font-size:11px}
+}
+
+/* ---------- 对象图（节点 + 引用边） ---------- */
+.pbody.two{grid-template-columns:minmax(0,1fr)}
+.pbody.two .pcode{border-right:0; border-bottom:1px solid var(--line)}
+.frames{margin:14px 0; padding:0; list-style:none; display:flex; flex-direction:column; gap:10px}
+.rules{margin:14px 0; padding-left:22px; font-size:14px; line-height:1.75}
+.rules li{padding-left:4px; margin-bottom:8px}
+.rules li::marker{color:var(--accent); font-family:var(--mono)}
+.frames li{position:relative; padding-left:18px; font-size:14px; line-height:1.75}
+.frames li::before{content:""; position:absolute; left:2px; top:.6em; width:6px; height:6px; border-radius:2px; background:var(--accent)}
+.graphwrap{padding:14px 12px 16px; border:1px solid var(--line); border-radius:10px;
+  background:var(--panel)}
+.board.graph{border:1px solid var(--line); border-radius:10px; background:var(--panel); padding:10px}
+.gsvg{width:100%; height:auto; display:block}
+.gnode rect{fill:var(--panel-2); stroke:var(--line-2); stroke-width:1; transition:stroke .3s, fill .3s}
+.gnode.k-ctx rect{stroke:var(--accent)}
+.gnode.k-rec rect{stroke:var(--violet)}
+.gnode.k-obj rect{stroke:var(--green)}
+.gnode.k-fn rect{stroke:var(--amber)}
+.gnode .gtitle{font-size:12.5px; font-weight:600; fill:var(--txt); font-family:var(--sans)}
+.gnode .gline{font-size:11px; fill:var(--dim); font-family:var(--mono)}
+.gnode .gkind{font-size:9px; fill:var(--dim-2); font-family:var(--sans); letter-spacing:.08em}
+.gnode.k-ctx .gkind{fill:var(--accent)}
+.gnode.k-rec .gkind{fill:var(--violet)}
+.gnode.k-obj .gkind{fill:var(--green)}
+.gnode.k-fn  .gkind{fill:var(--amber)}
+.gnode .gline.hot{fill:var(--accent)}
+.gnode.hot rect{stroke-width:2; fill:var(--panel-3)}
+.gnode.dim{opacity:.3}
+.gnode.new{animation:nodeIn .34s ease}
+.gedge path{fill:none; stroke:var(--line-2); stroke-width:1.6}
+.gedge .ah{fill:var(--line-2)}
+.gedge .gelabel{font-size:9.5px; fill:var(--dim); font-family:var(--mono);
+  paint-order:stroke; stroke:var(--panel); stroke-width:3.5px; stroke-linejoin:round; letter-spacing:.02em}
+.gedge.hot path{stroke:var(--accent); stroke-width:2.2}
+.gedge.hot .ah{fill:var(--accent)}
+.gedge.hot .gelabel{fill:var(--accent)}
+.gedge.dim{opacity:.26}
+.gedge.new{animation:nodeIn .4s ease}
+@keyframes nodeIn{from{opacity:0}to{opacity:1}}
+@media (max-width:1000px){
+  .pbody.two{grid-template-columns:minmax(0,1fr)}
+  }
+</style>
+</head>
+<body id="top">
+<header class="topbar">
+  <button class="icon-btn" id="navToggle" aria-label="展开目录" aria-expanded="false">☰</button>
+  <div class="tb-title"><b>JAVASCRIPT 基础原理</b><span class="tb-sub"> · 第 4 章 垃圾回收</span></div>
+  <div class="tb-spacer"></div>
+  <button class="icon-btn" id="themeToggle" aria-label="切换主题" title="切换主题">☀</button>
+</header>
+<div class="scrim" id="scrim"></div>
+<div class="shell">
+  <aside class="side" id="side">
+    <div class="brand">JAVASCRIPT 基础原理</div>
+    <div class="brand-t">第 4 章 · <span>垃圾回收</span></div>
+    <div class="toc-label">目录</div>
+    <nav class="toc">
+      <a href="index.html"><span class="toc-n">序</span>前言</a>
+      <a href="%E7%AC%AC%E4%B8%80%E7%AB%A0%20%E6%89%A7%E8%A1%8C%E4%B8%8A%E4%B8%8B%E6%96%87.html"><span class="toc-n">1</span>执行上下文</a>
+      <a href="%E7%AC%AC%E4%BA%8C%E7%AB%A0%20%E7%8E%AF%E5%A2%83%E4%B8%BA%E4%BD%95%E6%90%AC%E5%8E%BB%E5%A0%86.html"><span class="toc-n">2</span>环境为何搬去堆</a>
+      <a href="%E7%AC%AC%E4%B8%89%E7%AB%A0%20%E9%97%AD%E5%8C%85.html"><span class="toc-n">3</span>闭包</a>
+      <a class="cur" href="#top"><span class="toc-n">4</span>垃圾回收</a>
+    <div class="toc-sub">
+      <a href="#s41">4.1 一段程序：两个互相指着的对象</a>
+      <a href="#s42">4.2 判断标准：从根出发还能不能走到</a>
+      <a href="#s43">4.3 两个阶段：标记，然后清除</a>
+      <a href="#s44">4.4 引用计数为什么不够用</a>
+      <a href="#s45">4.5 为什么还要分代</a>
+      <a href="#s46">4.6 什么时候回收，会不会卡住页面</a>
+      <a href="#s47">4.7 一个环走完全程</a>
+      <a href="#s48">4.8 术语表</a>
+    </div>
+      <a href="%E7%AC%AC%E4%BA%94%E7%AB%A0%20%E4%BA%8B%E4%BB%B6%E5%BE%AA%E7%8E%AF.html"><span class="toc-n">5</span>事件循环</a>
+      <a href="%E7%AC%AC%E5%85%AD%E7%AB%A0%20%E5%8E%9F%E5%9E%8B%E9%93%BE.html"><span class="toc-n">6</span>原型链</a>
+      <a href="%E7%AC%AC%E4%B8%83%E7%AB%A0%20%E9%97%AD%E7%8E%AF%EF%BC%9A%E7%BB%8F%E5%85%B8%E9%A2%98%E5%AE%9A%E4%BD%8D.html"><span class="toc-n">7</span>闭环：经典题定位</a>
+    </nav>
+
+  </aside>
+  <main>
+<h1>第 4 章 垃圾回收</h1>
+<p class="sub">
+  第 2 章说过，堆上的记录不会随函数返回自动消失。本章回答它何时消失：引擎如何判定一个对象不可达，回收何时发生、代价是什么。
+</p>
+
+<h2 id="s41">4.1 一段程序：两个互相指着的对象</h2>
+<p>
+  这段程序没有输出，只构造两个互相引用的对象。
+</p>
+
+<div class="codeblock">
+  <div class="codebar"><span class="dot"></span><span>chapter-4.js</span></div>
+  <div class="code js-static" data-src="function pair() {
+  const a = {};
+  const b = {};
+  a.peer = b;
+  b.peer = a;
+  return a;
+}
+let p = pair();
+p = null;"></div>
+</div>
+
+<p>
+  第 4、5 行让两个对象互相引用：<code class="inl">a.peer</code> 指向 b，<code class="inl">b.peer</code> 指向 a。这种结构叫<span class="term">循环引用<span class="en">（circular reference）</span></span>。
+</p>
+<p>
+  第 9 行把 <code class="inl">p</code> 置空之后，程序里再没有任何变量指向这两个对象。它们成为垃圾，但<b>彼此仍互相引用</b>。若以引用计数为唯一标准，两者计数均不为零：a 被 b 引用，b 被 a 引用，计数无法归零。
+</p>
+
+<h2 id="s42">4.2 判断标准：从根出发还能不能走到</h2>
+<p>
+  现代引擎（包括 V8）不以引用计数为标准，而是从一个固定的起点集合出发沿引用遍历：可达的对象保留，不可达的对象回收。这个起点集合叫<span class="term">根集合<span class="en">（root set）</span></span>。
+</p>
+<p>
+  根集合的成员决定可达对象的范围：
+</p>
+
+<div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>根</th><th>具体指什么</th><th>作为根的理由</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>全局对象</td><td><code class="inl">globalThis</code> 及其上的属性</td><td>任何代码随时能从这里出发访问</td></tr>
+      <tr><td>当前栈上的局部变量</td><td>正在执行的那些上下文里的绑定</td><td>正在用的东西，不能回收</td></tr>
+      <tr><td>活跃函数对象</td><td>当前可达的函数对象，及其 <code class="inl">[[Environment]]</code> 引用的记录</td><td>函数对象可达时其引用的记录随之可达；记录本身是可达对象，不是根</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>
+  于是判断变成一句话：<b>从根出发，顺着属性与内部槽一路走，走不到的对象就可以回收</b>。这种“能不能走到”的性质叫<span class="term">可达性<span class="en">（reachability）</span></span>。
+</p>
+<p>
+  本章程序里，<code class="inl">p = null</code> 之后根集合中不再有指向 a 的路径。a 走不到，b 只能通过 a 到达、也走不到。两个对象互相指着这一点，对可达性毫无帮助——环是封闭的，没有一条边通向根。
+</p>
+
+<h2 id="s43">4.3 两个阶段：标记，然后清除</h2>
+<p>
+  按可达性找垃圾的做法叫<span class="term">标记清除<span class="en">（mark-sweep）</span></span>，分两步：
+</p>
+<p>
+  <b>标记</b>：从根开始遍历，把走到的每个对象打上标记。遍历过的对象不再重复进入，因此遇到环也不会无限循环。
+  <b>清除</b>：扫一遍<b>堆</b>，<b>没有标记的对象</b>回收，标记清空，等待下一轮。
+</p>
+<p>
+  五帧对应环的形成：两个对象从创建到互相引用。
+</p>
+
+<div class="player" data-player="gc" data-range="3-7">
+  <div class="ptitle">
+    <span><b>图 4-1</b>两个对象被连成一个环</span>
+    <span class="ptools"><span class="js-label">—</span><button class="btn sm js-prv">← 上一步</button><button class="btn sm js-step">下一步 →</button></span>
+  </div>
+  <div class="pbody life">
+    <div class="pcode"><div class="code js-code"></div></div>
+    <div class="boardwrap">
+      <div class="boardhead"><span>调用栈</span><span>层数 <b class="js-depth">0</b></span></div>
+      <div class="board top js-board"></div>
+    </div>
+    <div class="ctxwrap">
+      <div class="boardhead"><span>堆上对象</span><span>阶段 <b class="js-stage">—</b></span></div>
+      <div class="js-ctx"></div>
+    </div>
+  </div>
+  <div class="narration js-narr"><span class="idx">·</span></div>
+</div>
+
+<h2 id="s44">4.4 引用计数为什么不够用</h2>
+<p>
+  另一种做法是给每个对象记一个计数：被引用一次加一，少一次减一，减到零就回收。这叫<span class="term">引用计数<span class="en">（reference counting）</span></span>。
+</p>
+<p>
+  它在没有环的情况下工作得很好，而且回收很及时——计数一归零立刻释放，不必等一轮遍历。问题正是本章程序造出来的那种结构：a 与 b 互相指着，两边的计数都不会归零，于是谁也回收不了，哪怕从根出发早已够不着。
+</p>
+<p>
+  引用计数需额外配套处理环的机制才能使用。<span class="term">追踪式回收<span class="en">（tracing garbage collection）</span></span>从根遍历、不依赖计数，环不影响判定。V8 采用后者。
+</p>
+
+<h2 id="s45">4.5 为什么还要分代</h2>
+<p>
+  每次回收都遍历整个堆，代价随堆增长而线性上升。一条经验规律是：<b>绝大多数对象在创建后很快死亡</b>，活下来的往往能活很久。它叫<span class="term">分代假说<span class="en">（generational hypothesis）</span></span>。
+</p>
+<p>
+  按它把堆切成两块，回收策略就能分工：
+</p>
+
+<div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>区域</th><th>放什么</th><th>回收方式</th><th>代价</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>新生代（<span class="en">young generation</span>）</td><td>刚创建的对象</td><td>频繁、只扫这一小块</td><td>小</td></tr>
+      <tr><td>老生代（<span class="en">old generation</span>）</td><td>熬过若干轮的对象</td><td>不频繁、整块标记清除</td><td>大，但次数少</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>
+  新生代里的回收叫<span class="term">复制式回收<span class="en">（Scavenge）</span></span>：把还活着的一小撮对象复制到另一块半区，然后整块清空原半区。复制量取决于存活率，存活率低时非常划算。活过几轮的对象被<span class="term">晋升<span class="en">（promote）</span></span>到老生代，之后按老生代的规则处理。
+</p>
+<p>
+  这解释了两种常见现象：短命的临时对象（如循环里的中间结果）回收开销小；长期缓存与闭包持有的记录会逐步晋升，最终由开销更大的老生代回收负责。
+</p>
+
+<h2 id="s46">4.6 什么时候回收，会不会卡住页面</h2>
+<p>
+  回收不是定时任务，通常由分配触发：新对象需要空间，空间不足就先回收一轮。引擎还会根据堆的增长速度，在压力上来之前提前触发回收。
+</p>
+<p>
+  以 V8 为例：老生代回收的主标记阶段需要暂停脚本执行，这是“卡顿”的来源。为缩短单次暂停，V8 把标记拆成若干小段穿插在正常执行之间（增量标记），并把一部分放到辅助线程上并行、并发地进行；清除也有并行版本。增量与并发标记仍存在短暂停顿。
+</p>
+<p>
+  所以真正影响体验的不是“是否发生垃圾回收”，而是<b>单次暂停有多长</b>：堆越大、活对象越多，一次完整标记就越久。这也是“减少长命对象”比“减少临时对象”更值得关注的原因。
+</p>
+<p>
+  <b>判断垃圾由引擎完成</b>，代码能做的只有减少不必要的长命引用——比如页面销毁时把闭包、定时器、事件监听上挂的数据一起清掉，让它们从根上断开。
+</p>
+
+<h2 id="s47">4.7 一个环走完全程</h2>
+<p>
+  十二帧：环建起来、根断开、标记走不到、清除回收。
+</p>
+
+<div class="player" data-player="gc">
+  <div class="ptitle">
+    <span><b>图 4-2</b>从成环到被回收</span>
+    <span class="ptools"><span class="js-label">—</span><button class="btn sm js-prv">← 上一步</button><button class="btn sm js-step">下一步 →</button></span>
+  </div>
+  <div class="pbody life">
+    <div class="pcode"><div class="code js-code"></div></div>
+    <div class="boardwrap">
+      <div class="boardhead"><span>调用栈</span><span>层数 <b class="js-depth">0</b></span></div>
+      <div class="board top js-board"></div>
+    </div>
+    <div class="ctxwrap">
+      <div class="boardhead"><span>堆上对象</span><span>阶段 <b class="js-stage">—</b></span></div>
+      <div class="js-ctx"></div>
+    </div>
+  </div>
+  <div class="narration js-narr"><span class="idx">·</span></div>
+</div>
+
+<h3>四个判定点</h3>
+
+<div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>时刻</th><th>根能否走到 a</th><th>根能否走到 b</th><th>结果</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>第 8 行执行后</td><td>能（<code class="inl">p</code> 指向 a）</td><td>能（a.peer）</td><td>两个都活着</td></tr>
+      <tr><td>第 9 行 <code class="inl">p = null</code></td><td>不能</td><td>不能（a 已不可达）</td><td>两个都不可达</td></tr>
+      <tr><td>标记阶段</td><td>不标记</td><td>不标记</td><td>环被整体跳过</td></tr>
+      <tr><td>清除阶段</td><td>回收</td><td>回收</td><td>两个一起消失</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>
+  b 的存活依赖于 a；a 不可达时 b 也不可达。<b>可达性是整体性质，不是单个对象的属性。</b>
+</p>
+
+<h2 id="s48">4.8 术语表</h2>
+<div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>术语</th><th>英文</th><th>层</th><th>一句话定义</th><th>节</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>循环引用</td><td class="dimcell">circular reference</td><td class="dimcell">约定名</td><td>若干对象首尾相连、彼此指向，环内没有出口</td><td class="dimcell">4.1</td></tr>
+      <tr><td>根集合</td><td class="dimcell">root set</td><td class="dimcell">实现层</td><td>遍历判断可达性时的固定起点，如全局对象、栈上绑定、活跃函数对象</td><td class="dimcell">4.2</td></tr>
+      <tr><td>可达性</td><td class="dimcell">reachability</td><td class="dimcell">实现层</td><td>从根出发沿引用能否走到某对象</td><td class="dimcell">4.2</td></tr>
+      <tr><td>标记清除</td><td class="dimcell">mark-sweep</td><td class="dimcell">实现层</td><td>先标记走得到对象，再清除未标记对象的回收方式</td><td class="dimcell">4.3</td></tr>
+      <tr><td>引用计数</td><td class="dimcell">reference counting</td><td class="dimcell">实现层</td><td>按被引用次数判断回收，遇环失效</td><td class="dimcell">4.4</td></tr>
+      <tr><td>分代假说</td><td class="dimcell">generational hypothesis</td><td class="dimcell">实现层</td><td>多数对象很快死亡、少数活得久的经验规律</td><td class="dimcell">4.5</td></tr>
+      <tr><td>复制式回收</td><td class="dimcell">Scavenge</td><td class="dimcell">实现层</td><td>复制存活对象、整块清空新生代的回收方式</td><td class="dimcell">4.5</td></tr>
+      <tr><td>追踪式回收</td><td class="dimcell">tracing garbage collection</td><td class="dimcell">实现层</td><td>从根遍历判定可达性，不依赖引用计数</td><td class="dimcell">4.4</td></tr>
+      <tr><td>晋升</td><td class="dimcell">promote</td><td class="dimcell">实现层</td><td>活过若干轮的对象被移入老生代</td><td class="dimcell">4.5</td></tr>
+      <tr><td>增量标记</td><td class="dimcell">incremental marking</td><td class="dimcell">实现层</td><td>把一次长标记切成小段，穿插在正常执行之间</td><td class="dimcell">4.6</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="cliff">
+  <div class="lbl">下一章</div>
+  <p>
+    堆上的记录何时释放已经清楚。但浏览器主线程的脚本执行是单线程的：一段代码正在跑时，定时器、网络回调、点击事件只能等待。<br><br>
+    <span class="q">这些任务排在哪里，谁来决定谁先跑？</span>
+  </p>
+</div>
+
+<div class="foot">
+  <span>JAVASCRIPT 基础原理 · 第 4 章 垃圾回收</span>
+  <span><a href="index.html">← 目录</a> · 下一章：事件循环</span>
+</div>
+
+<script>
+window.PLAYER_CFG = window.PLAYER_CFG || {};
+(function(){
+  function F(n, d){ return { name:n, detail:d }; }
+  var G  = F("script", "全局上下文");
+  var P1 = F("pair #1", "a、b 都在死区");
+  var P2 = F("pair #1", "a 已建出");
+  var P3 = F("pair #1", "b 已建出");
+  var P4 = F("pair #1", "环已成形");
+
+  /* 堆上面板：对象清单 + 可达性 */
+  function H(rows, hot){ return { rows: rows, hot: hot }; }
+
+  PLAYER_CFG["gc"] = {
+    board: "stack",
+    source: [
+      "function pair() {",
+      "  const a = {};",
+      "  const b = {};",
+      "  a.peer = b;",
+      "  b.peer = a;",
+      "  return a;",
+      "}",
+      "let p = pair();",
+      "p = null;"
+    ],
+    steps: [
+      { line: 1, stage: "声明实例化", items: [G],
+        o: H([["根集合", "全局对象（含 pair）"], ["堆上对象", "无"], ["栈", "只有脚本上下文"]], 2),
+        note: "声明实例化（俗称扫声明）建出 pair 函数对象，挂在全局上。此刻堆上还没有任何对象。" },
+
+      { line: 8, stage: "调用", items: [G, P1],
+        o: H([["根集合", "全局对象 + 栈上变量"], ["bindings", "a、b 已创建，未初始化"], ["栈", "两层"]], 2),
+        note: "第 8 行调用 pair()：新上下文压栈，a 与 b 进入死区。" },
+
+      { line: 2, stage: "创建", items: [G, P2],
+        o: H([["对象 A", "{}，还没有 peer"], ["根能否到它", "还不行（a 只在栈上）"], ["b", "仍在死区"]], 1),
+        note: "第 2 行：对象 A 在堆上建出来，绑定 a 指向它。此后的可达性看的是从根能否走到 A。" },
+
+      { line: 3, stage: "创建", items: [G, P3],
+        o: H([["对象 A", "{}"], ["对象 B", "{}"], ["栈上", "a → A，b → B"]], 2),
+        note: "第 3 行：对象 B 建出来。此刻两个对象彼此无关，谁都不指向谁。" },
+
+      { line: 4, stage: "求值", items: [G, P3],
+        o: H([["对象 A", "peer → B"], ["对象 B", "peer 还是空"], ["已成的边", "A → B"]], 1),
+        note: "第 4 行：a.peer = b，第一条边连上，A 指向 B。" },
+
+      { line: 5, stage: "求值", items: [G, P4],
+        o: H([["对象 A", "peer → B"], ["对象 B", "peer → A"], ["现在", "A ⇄ B，环成立"]], 2),
+        note: "第 5 行：b.peer = a，第二条边连上。环出现了：从 A 出发能到 B，再从 B 回到 A，中间没有出口。" },
+
+      { line: 6, stage: "返回", items: [G, P4],
+        o: H([["返回", "a，也就是对象 A"], ["对象 B", "只能经 A 到达"], ["环", "A ⇄ B"]], 2),
+        note: "第 6 行返回对象 A。注意 B 并没有被返回，它只由 A 的 peer 属性引用着。" },
+
+      { line: 8, stage: "出栈", items: [G],
+        o: H([["p", "→ 对象 A（根可达）"], ["对象 A", "peer → B"], ["对象 B", "peer → A"]], 1),
+        note: "第 8 行完成，pair 的上下文出栈。但 p 在全局上指向 A，所以 A 与 B 仍然从根可达，都活着。" },
+
+      { line: 9, stage: "求值", items: [G],
+        o: H([["p", "→ null，根上这条路径断了"], ["对象 A", "还有 B 指向它"], ["对象 B", "还有 A 指向它"]], 1),
+        note: "第 9 行：p = null。根集合里再也没有通向 a 的路径。两个对象仍互相指着，但这不再算“有人要”。" },
+
+      { line: 9, stage: "标记", items: [G],
+        o: H([["从根出发", "全局对象 → 只有 p（已是 null）"], ["走到对象 A", "否"], ["走到对象 B", "否"]], 4),
+        note: "标记阶段从根遍历：全局对象上没有指向 A 的边，A 走不到；B 只能经 A 到达，同样走不到。环被整体跳过——遍历不会在环里打转，因为每个对象只进一次。" },
+
+      { line: 9, stage: "清除", items: [G],
+        o: H([["标记为活的", "只有全局对象"], ["对象 A", "未标记 → 回收"], ["对象 B", "未标记 → 回收"]], 3),
+        note: "清除阶段：没有标记的对象全部回收。A 与 B 一起消失，它们之间的两条边也随对象一起没了意义。" },
+
+      { line: 9, stage: "完成", items: [G],
+        o: H([["堆", "空"], ["根集合", "全局对象 + p（null）"], ["下一轮", "等下一次分配再触发"]], 2),
+        note: "回收完成。程序里从头到尾没有一句释放内存的代码——判断和清理由引擎完成。" }
+    ]
+  };
+})();
+</script>
+  </main>
+</div>
+<script>
+/* DocKit：代码高亮、演示播放器、主题、抽屉。无外部依赖。 */
+(function(global){
+"use strict";
+
+/* ================= 代码高亮 ================= */
+function esc(s){
+  return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+var KEYWORDS = "function|const|let|var|return|if|else|for|while|new|class|this|typeof|delete|in|of|await|async|yield|throw|try|catch|switch|case|break|continue|do|instanceof|void|undefined|true|false|null";
+
+function hl(line){
+  /* «name» 标记的标识符先藏起来，避免被关键词规则误伤 */
+  var marks = [];
+  var src = line.replace(/«([^»]+)»/g, function(m, name){
+    marks.push(name);
+    return "\u0001" + (marks.length - 1) + "\u0002";
+  });
+  var out = esc(src).replace(
+    /(\/\/[^\n]*)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|(\b(?:function|const|let|var|return|if|else|for|while|new|class|this|typeof|delete|in|of|await|async|yield|throw|try|catch|switch|case|break|continue|do|instanceof|void|undefined|true|false|null)\b)|(\b\d+\b)|(\u0001\d+\u0002)/g,
+    function(m, cm, str, kw, num, mk){
+      if(cm) return '<span class="tk-cm">'+cm+'</span>';
+      if(str) return '<span class="tk-str">'+str+'</span>';
+      if(kw) return '<span class="tk-kw">'+kw+'</span>';
+      if(num) return '<span class="tk-num">'+num+'</span>';
+      if(mk){
+        var name = marks[parseInt(mk.replace(/[\u0001\u0002]/g,""), 10)];
+        return '<span class="tid">'+name+'</span>';
+      }
+      return m;
+    }
+  );
+  return out;
+}
+
+/* ================= 面板渲染 ================= */
+var RENDER = {
+  stack: function(items){
+    if(!items || !items.length) return '<div class="empty">栈为空</div>';
+    return items.map(function(f, i){
+      var isTop = i === items.length - 1;
+      return '<div class="frame'+(isTop ? " top" : "")+'">'+
+        (isTop ? '<span class="topflag">栈顶</span>' : "")+
+        '<div class="fname">'+f.name+'</div>'+
+        '<div class="fdet">'+f.detail+'</div>'+
+        (f.ret ? '<div class="fret">→ '+f.ret+'</div>' : "")+
+      '</div>';
+    }).join("");
+  },
+  chain: function(items){
+    return (items || []).map(function(c){
+      var det = "";
+      if(c.lines){ det = c.lines.map(function(l){
+        var m = /^([^：]{1,8}：)(.+)$/.exec(l);
+        if(m){ return '<div class="cd"><span class="ck">'+hl(m[1])+'</span><span class="cv">'+hl(m[2])+'</span></div>'; }
+        return '<div class="cd">'+hl(l)+'</div>';
+      }).join(""); }
+      else if(c.detail){ det = '<div class="cd">'+hl(c.detail)+'</div>'; }
+      return '<div class="clayer'+(c.state ? " "+c.state : "")+(c.kind ? " "+c.kind : "")+'">'+
+        '<div class="cn">'+c.name+'</div>'+
+        det+
+        (c.bind ? '<div class="cbind">'+c.bind+'</div>' : "")+
+      '</div>';
+    }).join("");
+  },
+  states: function(items){
+    return (items || []).map(function(s){
+      return '<div class="srow">'+
+        '<div class="sname">'+s.name+'</div>'+
+        '<div><span class="sstate" data-s="'+s.state+'">'+s.label+'</span>'+
+          (s.tip ? '<div class="stip">'+s.tip+'</div>' : "")+
+        '</div>'+
+      '</div>';
+    }).join("");
+  }
+};
+
+/* 上下文面板：七个字段 + 绑定 + 环境链 */
+var CTXFIELDS = ["code evaluation state","Function","Realm","ScriptOrModule","LexicalEnvironment","VariableEnvironment","PrivateEnvironment"];
+
+RENDER.ctx = function(step, omitChain){
+  if(!step) return '<div class="empty">尚未开始</div>';
+  /* 对象视图：一组自定义行，hot 指定高亮行 */
+  if(step.o){
+    var o = step.o;
+    return '<div class="cflds">' + o.rows.map(function(r, k){
+      return '<div class="cfield'+(o.hot === k ? " hot" : "")+'"><span class="k">'+r[0]+
+             '</span><span class="v">'+hl(String(r[1]))+'</span></div>';
+    }).join("") + '</div>' + (o.note ? '<div class="cnote">' + hl(o.note) + '</div>' : "");
+  }
+  var f = step.f || {};
+  var vals = {
+    "code evaluation state": f.ces || "—",
+    "Function": f.fn || "null",
+    "Realm": f.realm || "浏览器 realm",
+    "ScriptOrModule": f.sm || "script",
+    "LexicalEnvironment": f.env || "—",
+    "VariableEnvironment": f.venv || "—",
+    "PrivateEnvironment": f.priv || "null"
+  };
+  var hot = step.hot || [];
+  var html = '<div class="cflds">' + CTXFIELDS.map(function(k){
+    var on = hot.indexOf(k) >= 0 ? " hot" : "";
+    return '<div class="cfield'+on+'"><span class="k">'+k+'</span><span class="v">'+hl(String(vals[k]))+'</span></div>';
+  }).join("") + '</div>';
+
+  if(step.binds && step.binds.length){
+    html += '<div class="csub">这层记录里的绑定</div>' + step.binds.map(function(b){
+      return '<div class="brow"><span class="brec">'+b.rec+'</span><span class="bn">'+b.n+'</span>'+
+             '<span class="bs sstate" data-s="'+b.s+'">'+b.v+'</span></div>';
+    }).join("");
+  }
+  if(step.chain && step.chain.length && !omitChain){
+    html += '<div class="csub">环境记录链</div><div class="board chainboard">'+RENDER.chain(step.chain)+'</div>';
+  }
+  if(step.xnote && !omitChain){
+    html += '<div class="cnote">' + hl(step.xnote) + '</div>';
+  }
+  return html;
+};
+
+/* ================= 播放器 ================= */
+function Player(root, cfg){
+  var codeEl = root.querySelector(".js-code");
+  var boardEl = root.querySelector(".js-board");
+  var narrEl = root.querySelector(".js-narr");
+  var labelEl = root.querySelector(".js-label");
+  var stageEl = root.querySelector(".js-stage");
+  var depthEl = root.querySelector(".js-depth");
+  var prvBtn = root.querySelector(".js-prv");
+  var stepBtn = root.querySelector(".js-step");
+  var board = cfg.board || "stack";
+  var allSteps = cfg.steps;
+  var ctxEl = root.querySelector(".js-ctx");
+  var chainEl = root.querySelector(".js-chain");
+  var rangeAttr = root.getAttribute("data-range");
+  var steps = allSteps, stepOf = allSteps.map(function(_, k){ return k; });
+  if(rangeAttr){
+    stepOf = [];
+    rangeAttr.split(",").forEach(function(seg){
+      var t = seg.split("-");
+      var a = parseInt(t[0], 10), b = parseInt(t[1] || t[0], 10);
+      for(var k = a; k <= b; k++){
+        if(k >= 1 && k <= allSteps.length) stepOf.push(k - 1);
+      }
+    });
+    steps = stepOf.map(function(k){ return allSteps[k]; });
+  }
+  var i = 0;
+
+  var lines = {};
+  codeEl.innerHTML = (cfg.source || []).map(function(line, idx){
+    var n = idx + 1;
+    return '<div class="ln" data-line="'+n+'"><span class="num">'+n+
+           '</span><span class="txt">'+(hl(line) || "&nbsp;")+'</span></div>';
+  }).join("");
+  Array.prototype.forEach.call(codeEl.children, function(el){
+    lines[el.getAttribute("data-line")] = el;
+  });
+  boardEl.classList.add(board === "stack" ? "top" : board);
+
+  var prevNames = [], prevTexts = [], prevVals = [], prevBrows = 0, prevChains = [];
+
+  function paint(step, idx){
+    Array.prototype.forEach.call(codeEl.children, function(el){ el.classList.remove("active"); });
+    if(step && lines[step.line]) lines[step.line].classList.add("active");
+
+    var items = step ? (step.items || []) : [];
+    boardEl.innerHTML = RENDER[board](items);
+    if(depthEl) depthEl.textContent = items.length;
+
+    /* 新出现的栈帧淡入；已有帧保持原位，只随样式平滑过渡 */
+    var names = items.map(function(f){ return f.name || f.label || ""; });
+    var texts = items.map(function(f){ return [f.detail || "", f.ret || ""].join("|"); });
+    Array.prototype.forEach.call(boardEl.children, function(el, k){
+      if(k >= names.length) return;
+      if(prevNames.indexOf(names[k]) < 0){ el.classList.add("new"); return; }
+      if(prevTexts[k] === texts[k]) return;
+      var det = el.querySelector(".fdet"), ret = el.querySelector(".fret");
+      if(det) det.classList.add("chg");
+      if(ret) ret.classList.add("chg");
+    });
+    prevNames = names;
+    prevTexts = texts;
+
+    if(ctxEl){
+      ctxEl.innerHTML = RENDER.ctx(step, !!chainEl);
+      /* 字段值变了：整行淡入并短暂描边 */
+      var vals = ctxEl.querySelectorAll(".cfield .v");
+      Array.prototype.forEach.call(vals, function(el, k){
+        var t = el.textContent;
+        if(prevVals.length && prevVals[k] !== t){
+          var row = el.parentNode;
+          row.classList.add("chg");
+        }
+        prevVals[k] = t;
+      });
+      /* 新增绑定行 */
+      var brows = ctxEl.querySelectorAll(".brow");
+      Array.prototype.forEach.call(brows, function(el, k){
+        if(k >= prevBrows) el.classList.add("chg");
+      });
+      prevBrows = brows.length;
+    }
+    if(chainEl){
+      var ch = (step && step.chain) || [];
+      var extra = "";
+      if(step && step.fnobj){
+        extra = RENDER.chain([step.fnobj]);
+      }
+      chainEl.innerHTML = '<div class="board chainboard">'+RENDER.chain(ch)+extra+'</div>';
+      var cnames = [];
+      Array.prototype.forEach.call(chainEl.querySelectorAll(".clayer"), function(el){
+        var n = el.querySelector(".cn") ? el.querySelector(".cn").textContent : "";
+        cnames.push(n);
+        if(prevChains.indexOf(n) < 0 && prevChains.length) el.classList.add("chg");
+      });
+      prevChains = cnames;
+    }else if(ctxEl){
+      var cnames2 = [];
+      Array.prototype.forEach.call(ctxEl.querySelectorAll(".clayer"), function(el){
+        var n = el.querySelector(".cn") ? el.querySelector(".cn").textContent : "";
+        cnames2.push(n);
+        if(prevChains.indexOf(n) < 0 && prevChains.length) el.classList.add("chg");
+      });
+      prevChains = cnames2;
+    }
+    if(stageEl) stageEl.textContent = step ? step.stage : "—";
+
+    if(!step){
+      narrEl.innerHTML = '<span class="idx">·</span>没有更多步骤。';
+      if(labelEl) labelEl.textContent = "未开始";
+    }else{
+      var gi = stepOf[idx] + 1;
+      narrEl.innerHTML = '<span class="idx">'+gi+"/"+allSteps.length+'</span>'+step.note;
+      if(labelEl) labelEl.textContent = "第 "+gi+" 步 / "+allSteps.length;
+    }
+    narrEl.classList.remove("swap");
+    void narrEl.offsetWidth;
+    narrEl.classList.add("swap");
+  }
+  function go(n){
+    i = Math.max(0, Math.min(n, steps.length - 1));
+    paint(steps[i] || null, i);
+    if(prvBtn) prvBtn.disabled = i <= 0;
+    if(stepBtn) stepBtn.disabled = i >= steps.length - 1;
+  }
+  if(steps.length <= 1){
+    Array.prototype.forEach.call(root.querySelectorAll(".js-prv, .js-step"), function(b){
+      b.style.display = "none";
+    });
+  }else{
+    if(prvBtn) prvBtn.addEventListener("click", function(){ go(i - 1); });
+    if(stepBtn) stepBtn.addEventListener("click", function(){ go(i + 1); });
+  }
+  go(0);
+}
+
+/* ================= 静态代码块 ================= */
+function renderStatic(){
+  Array.prototype.forEach.call(document.querySelectorAll(".js-static"), function(el){
+    var raw = el.getAttribute("data-src") || "";
+    el.innerHTML = raw.split("\n").map(function(line, idx){
+      var n = idx + 1;
+      return '<div class="ln"><span class="num">'+n+'</span><span class="txt">'+(hl(line) || "&nbsp;")+'</span></div>';
+    }).join("");
+  });
+}
+
+var EXTERNAL = global.PLAYER_CFG || {};
+global.DocKit = {
+  hl: hl,
+  boot: function(){
+    renderStatic();
+    Array.prototype.forEach.call(document.querySelectorAll("[data-player]"), function(el){
+      var id = el.getAttribute("data-player");
+      if(EXTERNAL[id]) Player(el, EXTERNAL[id]);
+    });
+  }
+};
+global.DocKit.boot();
+
+/* ================= 主题 ================= */
+(function(){
+  var root = document.documentElement;
+  var btn = document.getElementById("themeToggle");
+  if(!btn) return;
+  function store(v){ try{ localStorage.setItem("jsdoc-theme", v); }catch(e){} }
+  function read(){ try{ return localStorage.getItem("jsdoc-theme"); }catch(e){ return null; } }
+  function apply(t){
+    root.setAttribute("data-theme", t);
+    btn.textContent = t === "light" ? "☾" : "☀";
+    btn.title = t === "light" ? "切换到深色" : "切换到浅色";
+    store(t);
+  }
+  var saved = read();
+  var prefersLight = global.matchMedia && global.matchMedia("(prefers-color-scheme: light)").matches;
+  apply(saved || (prefersLight ? "light" : "dark"));
+  btn.addEventListener("click", function(){
+    apply(root.getAttribute("data-theme") === "light" ? "dark" : "light");
+  });
+})();
+
+/* ================= 窄屏抽屉 ================= */
+(function(){
+  var side = document.getElementById("side");
+  var scrim = document.getElementById("scrim");
+  var btn = document.getElementById("navToggle");
+  if(!side || !btn) return;
+  function open(){
+    side.classList.add("open");
+    scrim.classList.add("on");
+    btn.setAttribute("aria-expanded","true");
+  }
+  function close(){
+    side.classList.remove("open");
+    scrim.classList.remove("on");
+    btn.setAttribute("aria-expanded","false");
+  }
+  btn.addEventListener("click", function(){
+    side.classList.contains("open") ? close() : open();
+  });
+  if(scrim) scrim.addEventListener("click", close);
+  document.addEventListener("keydown", function(e){ if(e.key === "Escape") close(); });
+  Array.prototype.forEach.call(side.querySelectorAll("a"), function(a){
+    a.addEventListener("click", close);
+  });
+  var mq = global.matchMedia("(min-width:1000px)");
+  if(mq.addEventListener){ mq.addEventListener("change", function(e){ if(e.matches) close(); }); }
+})();
+
+})(window);
+</script>
+</body>
+</html>
